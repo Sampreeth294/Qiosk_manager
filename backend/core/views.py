@@ -1,4 +1,5 @@
 
+import logging
 from datetime import date, datetime, timedelta
 import hashlib
 import uuid
@@ -18,6 +19,20 @@ from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+
+from .mongodb import (
+    check_mongo_health,
+    sync_all_data_to_mongodb,
+    mongo_upsert_order,
+    mongo_update_order_status,
+    mongo_record_vote,
+    mongo_record_rating,
+    mongo_upsert_menu_item,
+    mongo_upsert_category,
+    mongo_upsert_restaurant,
+)
+
+logger = logging.getLogger(__name__)
 
 from .models import (
     Expense,
@@ -178,15 +193,38 @@ def _create_restaurant_notification(restaurant_id, event_type, title, message, r
 
 
 # -------------------------
-# HEALTH CHECK
+# HEALTH CHECK & MONGODB STATUS
 # -------------------------
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def health_check(request):
+    mongo_stats = check_mongo_health()
     return Response({
         "success": True,
-        "message": "Kiosk API is running successfully.",
+        "database": "MongoDB 8.0",
+        "mongodb": mongo_stats,
+        "message": "Kiosk API is running successfully with MongoDB database.",
+    })
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def mongodb_status_view(request):
+    mongo_stats = check_mongo_health()
+    return Response(mongo_stats)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def mongodb_sync_view(request):
+    counts = sync_all_data_to_mongodb()
+    mongo_stats = check_mongo_health()
+    return Response({
+        "success": True,
+        "message": "Synchronized with MongoDB database.",
+        "counts": counts,
+        "mongodb": mongo_stats,
     })
 
 
@@ -283,6 +321,16 @@ def create_restaurant(request):
 
     if serializer.is_valid():
         restaurant = serializer.save()
+        try:
+            mongo_upsert_restaurant({
+                "id": restaurant.id,
+                "name": restaurant.name,
+                "address": restaurant.address,
+                "phone_number": restaurant.phone_number,
+                "is_active": restaurant.is_active,
+            })
+        except Exception as e:
+            logger.warning(f"MongoDB restaurant upsert error: {e}")
 
         return Response(
             RestaurantSerializer(
@@ -318,6 +366,16 @@ def update_restaurant(request, pk):
 
     if serializer.is_valid():
         updated_restaurant = serializer.save()
+        try:
+            mongo_upsert_restaurant({
+                "id": updated_restaurant.id,
+                "name": updated_restaurant.name,
+                "address": updated_restaurant.address,
+                "phone_number": updated_restaurant.phone_number,
+                "is_active": updated_restaurant.is_active,
+            })
+        except Exception as e:
+            logger.warning(f"MongoDB restaurant upsert error: {e}")
 
         return Response(
             RestaurantSerializer(
@@ -392,6 +450,16 @@ def create_category(request):
             return denied
 
         category = serializer.save()
+        try:
+            mongo_upsert_category({
+                "id": category.id,
+                "restaurant_id": category.restaurant_id,
+                "name": category.name,
+                "description": category.description,
+                "is_active": category.is_active,
+            })
+        except Exception as e:
+            logger.warning(f"MongoDB category upsert error: {e}")
 
         return Response(
             MenuCategorySerializer(
@@ -442,6 +510,16 @@ def update_category(request, pk):
             return denied
 
         updated_category = serializer.save()
+        try:
+            mongo_upsert_category({
+                "id": updated_category.id,
+                "restaurant_id": updated_category.restaurant_id,
+                "name": updated_category.name,
+                "description": updated_category.description,
+                "is_active": updated_category.is_active,
+            })
+        except Exception as e:
+            logger.warning(f"MongoDB category upsert error: {e}")
 
         return Response(
             MenuCategorySerializer(
@@ -522,6 +600,20 @@ def create_menu_item(request):
             return denied
 
         menu_item = serializer.save()
+        try:
+            mongo_upsert_menu_item({
+                "id": menu_item.id,
+                "restaurant_id": menu_item.category.restaurant_id if menu_item.category else 1,
+                "category_id": menu_item.category_id,
+                "category_name": menu_item.category.name if menu_item.category else "",
+                "name": menu_item.name,
+                "description": menu_item.description,
+                "price": float(menu_item.price),
+                "image": menu_item.image.url if menu_item.image else "",
+                "is_active": menu_item.is_active,
+            })
+        except Exception as e:
+            logger.warning(f"MongoDB menu item upsert error: {e}")
 
         return Response(
             MenuItemSerializer(
@@ -572,6 +664,20 @@ def update_menu_item(request, pk):
             return denied
 
         updated_item = serializer.save()
+        try:
+            mongo_upsert_menu_item({
+                "id": updated_item.id,
+                "restaurant_id": updated_item.category.restaurant_id if updated_item.category else 1,
+                "category_id": updated_item.category_id,
+                "category_name": updated_item.category.name if updated_item.category else "",
+                "name": updated_item.name,
+                "description": updated_item.description,
+                "price": float(updated_item.price),
+                "image": updated_item.image.url if updated_item.image else "",
+                "is_active": updated_item.is_active,
+            })
+        except Exception as e:
+            logger.warning(f"MongoDB menu item upsert error: {e}")
 
         return Response(
             MenuItemSerializer(
@@ -655,6 +761,11 @@ def create_order(request):
             order,
             context={"request": request},
         ).data
+
+        try:
+            mongo_upsert_order(order_data)
+        except Exception as e:
+            logger.warning(f"MongoDB order upsert error: {e}")
 
         transaction.on_commit(
             lambda: broadcast_order_event(
@@ -740,6 +851,12 @@ def update_order_status(request, pk):
         order,
         context={"request": request},
     ).data
+
+    try:
+        mongo_update_order_status(str(order.order_number), new_status)
+        mongo_upsert_order(order_data)
+    except Exception as e:
+        logger.warning(f"MongoDB order update error: {e}")
 
     # Broadcast only after the database transaction commits.
     transaction.on_commit(
@@ -1351,6 +1468,20 @@ def menu_vote_view(request):
         **identity,
     )
 
+    try:
+        mongo_record_vote({
+            "id": vote.pk,
+            "restaurant_id": vote.restaurant_id,
+            "menu_item_id": vote.menu_item_id,
+            "menu_item_name": vote.menu_item.name if vote.menu_item else None,
+            "sentiment": vote.sentiment,
+            "user_id": vote.user_id,
+            "anonymous_key": vote.anonymous_key,
+            "vote_date": str(vote.vote_date),
+        })
+    except Exception as e:
+        logger.warning(f"MongoDB vote record error: {e}")
+
     response = Response(
         {
             "id": vote.pk,
@@ -1465,6 +1596,18 @@ def food_rating_view(request):
                 rating=rating_value,
                 comment=comment.strip(),
             )
+            try:
+                mongo_record_rating({
+                    "id": rating.pk,
+                    "restaurant_id": rating.restaurant_id,
+                    "order_id": rating.order_id,
+                    "menu_item_id": rating.menu_item_id,
+                    "menu_item_name": rating.menu_item.name if rating.menu_item else "",
+                    "rating": rating.rating,
+                    "comment": rating.comment,
+                })
+            except Exception as e:
+                logger.warning(f"MongoDB rating record error: {e}")
     except IntegrityError:
         return Response({"detail": "This order item has already been rated."}, status=409)
 

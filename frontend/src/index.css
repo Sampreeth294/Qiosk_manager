@@ -2,82 +2,84 @@
 
 :root {
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  color: #1f2937;
-  background: #0f172a;
+  color: #0f172a;
+  background: #f8fafc;
 }
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  color: #f8fafc;
-  background: #0b0f19;
+  color: #0f172a;
+  background: #f8fafc;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Background image presets from Canteen theme */
+/* Background image presets - Vibrant, Appetizing Canteen Theme with Clear Visible Imagery */
 .bg-canteen-home {
-  background: linear-gradient(rgba(11, 15, 25, 0.72), rgba(11, 15, 25, 0.86)),
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(254, 243, 199, 0.22) 100%),
               url('/images/home_bg.jpg') no-repeat center center fixed;
   background-size: cover;
 }
 
 .bg-canteen-order {
-  background: linear-gradient(rgba(15, 23, 42, 0.78), rgba(11, 15, 25, 0.88)),
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.32) 0%, rgba(254, 243, 199, 0.28) 100%),
               url('/images/canteen_blurred.jpg') no-repeat center center fixed;
   background-size: cover;
 }
 
 .bg-canteen-payment {
-  background: linear-gradient(rgba(15, 23, 42, 0.82), rgba(11, 15, 25, 0.92)),
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(254, 243, 199, 0.25) 100%),
               url('/images/payment_bg.jpg') no-repeat center center fixed;
   background-size: cover;
 }
 
 .bg-canteen-checkout {
-  background: linear-gradient(rgba(15, 23, 42, 0.82), rgba(11, 15, 25, 0.92)),
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(254, 243, 199, 0.25) 100%),
               url('/images/checkout_bg.jpg') no-repeat center center fixed;
   background-size: cover;
 }
 
 .bg-canteen-success {
-  background: linear-gradient(rgba(15, 23, 42, 0.8), rgba(11, 15, 25, 0.9)),
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(236, 253, 245, 0.25) 100%),
               url('/images/success_bg.jpg') no-repeat center center fixed;
   background-size: cover;
 }
 
 .bg-canteen-login {
-  background: linear-gradient(rgba(15, 23, 42, 0.78), rgba(11, 15, 25, 0.88)),
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(254, 243, 199, 0.25) 100%),
               url('/images/login_bg.jpg') no-repeat center center fixed;
   background-size: cover;
 }
 
-/* 10-Foot Distance Kiosk Utilities */
+/* 10-Foot Distance Kiosk Utilities - Clean High-Contrast Shadows */
 .kiosk-text-shadow {
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85), 0 1px 3px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
 }
 
 .kiosk-title-shadow {
-  text-shadow: 0 3px 16px rgba(0, 0, 0, 0.9), 0 1px 4px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 
 .kiosk-glow-amber {
-  text-shadow: 0 0 20px rgba(251, 191, 36, 0.75), 0 0 40px rgba(251, 191, 36, 0.4);
+  color: #d97706 !important;
+  text-shadow: 0 0 12px rgba(245, 158, 11, 0.4);
 }
 
 .kiosk-glow-emerald {
-  text-shadow: 0 0 20px rgba(52, 211, 153, 0.75), 0 0 40px rgba(52, 211, 153, 0.4);
+  color: #059669 !important;
+  text-shadow: 0 0 12px rgba(16, 185, 129, 0.4);
 }
 
 /* High-visibility glowing token */
 @keyframes token-pulse-glow {
   0%, 100% {
     transform: scale(1);
-    box-shadow: 0 0 25px rgba(250, 204, 21, 0.65), 0 0 50px rgba(250, 204, 21, 0.35);
+    box-shadow: 0 0 20px rgba(245, 158, 11, 0.4), 0 0 40px rgba(245, 158, 11, 0.2);
   }
   50% {
-    transform: scale(1.03);
-    box-shadow: 0 0 45px rgba(250, 204, 21, 0.95), 0 0 75px rgba(250, 204, 21, 0.6);
+    transform: scale(1.02);
+    box-shadow: 0 0 35px rgba(245, 158, 11, 0.7), 0 0 60px rgba(245, 158, 11, 0.35);
   }
 }
 
@@ -125,80 +127,209 @@ body {
   }
 }
 
-/* Slide in animations */
+/* Animations */
 @keyframes kiosk-float {
   0%, 100% { translate: 0 0; }
-  50% { translate: 0 -12px; }
+  50% { translate: 0 -8px; }
 }
-
-@keyframes entry-slide-left {
-  from {
-    opacity: 0;
-    translate: -56px 0;
-    filter: blur(5px);
-  }
-  to {
-    opacity: 1;
-    translate: 0 0;
-    filter: blur(0);
-  }
-}
-
-.entry-from-left,
-.entry-from-right,
-.word-from-left,
-.word-from-right {
-  animation-duration: 1250ms;
-  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  animation-fill-mode: both;
-}
-
-.entry-from-left,
-.word-from-left {
-  animation-name: entry-slide-left;
-}
-
-@keyframes entry-slide-right {
-  from {
-    opacity: 0;
-    translate: 56px 0;
-    filter: blur(5px);
-  }
-  to {
-    opacity: 1;
-    translate: 0 0;
-    filter: blur(0);
-  }
-}
-
-.entry-from-right,
-.word-from-right {
-  animation-name: entry-slide-right;
-}
-
-.entry-delay-1, .word-delay-1 { animation-delay: 140ms; }
-.entry-delay-2, .word-delay-2 { animation-delay: 300ms; }
-.word-delay-3 { animation-delay: 460ms; }
-.word-delay-4 { animation-delay: 620ms; }
-.word-delay-5 { animation-delay: 780ms; }
-.word-delay-6 { animation-delay: 940ms; }
-.entry-delay-4 { animation-delay: 850ms; }
-.entry-delay-5 { animation-delay: 1050ms; }
-.entry-delay-6 { animation-delay: 1250ms; }
-.entry-delay-7 { animation-delay: 1450ms; }
 
 .kiosk-float {
-  animation: kiosk-float 7s ease-in-out infinite;
+  animation: kiosk-float 6s ease-in-out infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .kiosk-float,
-  .entry-from-left,
-  .entry-from-right,
-  .word-from-left,
-  .word-from-right,
-  .kiosk-token-glow,
-  .voice-listening {
-    animation: none;
-  }
+/* ========================================================
+   ADMIN WORKSPACE: BRIGHT, ELEGANT, CANTEEN-INSPIRED THEME
+   ======================================================== */
+.admin-workspace {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(254, 243, 199, 0.85) 100%),
+              url('/images/home_bg.jpg') no-repeat center center fixed !important;
+  background-size: cover !important;
+  color: #0f172a !important;
+  min-height: 100vh !important;
+}
+
+/* Neutralize any nested subpage min-h-screen wrappers */
+.admin-workspace main,
+.admin-workspace .min-h-screen {
+  background: transparent !important;
+}
+
+/* Bright White Card Surfaces with Crisp Shadows & Borders */
+.admin-workspace .bg-white {
+  background-color: #ffffff !important;
+  border: 2px solid #e2e8f0 !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.03) !important;
+  color: #0f172a !important;
+}
+
+.admin-workspace .bg-slate-50,
+.admin-workspace .bg-gray-50 {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  border-color: #e2e8f0 !important;
+}
+
+.admin-workspace .bg-slate-100,
+.admin-workspace .bg-gray-100 {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+.admin-workspace .bg-slate-200,
+.admin-workspace .bg-gray-200 {
+  background-color: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+/* Typography contrast for 10-foot distance visibility */
+.admin-workspace h1,
+.admin-workspace h2,
+.admin-workspace h3,
+.admin-workspace h4 {
+  color: #0f172a !important;
+  text-shadow: none !important;
+  font-weight: 900 !important;
+}
+
+.admin-workspace .text-slate-900,
+.admin-workspace .text-slate-800,
+.admin-workspace .text-slate-700,
+.admin-workspace .text-gray-900,
+.admin-workspace .text-gray-800,
+.admin-workspace .text-gray-700 {
+  color: #0f172a !important;
+}
+
+.admin-workspace .text-slate-600,
+.admin-workspace .text-slate-500,
+.admin-workspace .text-gray-600,
+.admin-workspace .text-gray-500 {
+  color: #334155 !important;
+}
+
+.admin-workspace .text-slate-400,
+.admin-workspace .text-gray-400 {
+  color: #64748b !important;
+}
+
+/* Borders */
+.admin-workspace .border-slate-100,
+.admin-workspace .border-slate-200,
+.admin-workspace .border-slate-300,
+.admin-workspace .border-gray-100,
+.admin-workspace .border-gray-200,
+.admin-workspace .border-gray-300 {
+  border-color: #e2e8f0 !important;
+}
+
+/* Inputs, Selects, and Textareas */
+.admin-workspace input,
+.admin-workspace select,
+.admin-workspace textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 2px solid #cbd5e1 !important;
+  font-weight: 700 !important;
+  border-radius: 0.875rem !important;
+}
+
+.admin-workspace input:focus,
+.admin-workspace select:focus,
+.admin-workspace textarea:focus {
+  border-color: #f59e0b !important;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2) !important;
+}
+
+.admin-workspace select option {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+/* Tables styling with warm amber canteen accent */
+.admin-workspace table {
+  color: #0f172a !important;
+  background-color: #ffffff !important;
+}
+
+.admin-workspace thead,
+.admin-workspace thead tr,
+.admin-workspace th {
+  background-color: #fef3c7 !important;
+  color: #78350f !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  border-bottom: 2px solid #fcd34d !important;
+}
+
+.admin-workspace td {
+  border-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  font-weight: 600 !important;
+}
+
+.admin-workspace tbody tr:hover {
+  background-color: #fffbeb !important;
+}
+
+.admin-workspace .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+.admin-workspace .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+.admin-workspace .divide-gray-100 > :not([hidden]) ~ :not([hidden]),
+.admin-workspace .divide-gray-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #f1f5f9 !important;
+}
+
+/* Buttons in Admin Workspace */
+.admin-workspace button.bg-violet-600,
+.admin-workspace button.bg-indigo-600 {
+  background: linear-gradient(to right, #f59e0b, #ea580c) !important;
+  color: #ffffff !important;
+  font-weight: 900 !important;
+  box-shadow: 0 4px 15px rgba(245, 158, 11, 0.3) !important;
+}
+
+.admin-workspace button.bg-violet-600:hover,
+.admin-workspace button.bg-indigo-600:hover {
+  filter: brightness(1.08) !important;
+}
+
+.admin-workspace .text-violet-700,
+.admin-workspace .text-indigo-600,
+.admin-workspace .text-violet-600 {
+  color: #d97706 !important;
+}
+
+/* Status Chips with clear legible contrast */
+.admin-workspace span.bg-amber-50,
+.admin-workspace span.bg-amber-100 {
+  background-color: #fef3c7 !important;
+  color: #92400e !important;
+  border: 1px solid #fcd34d !important;
+  font-weight: 800 !important;
+}
+
+.admin-workspace span.bg-emerald-50,
+.admin-workspace span.bg-emerald-100 {
+  background-color: #d1fae5 !important;
+  color: #065f46 !important;
+  border: 1px solid #6ee7b7 !important;
+  font-weight: 800 !important;
+}
+
+.admin-workspace span.bg-rose-50,
+.admin-workspace span.bg-rose-100 {
+  background-color: #ffe4e6 !important;
+  color: #9f1239 !important;
+  border: 1px solid #fda4af !important;
+  font-weight: 800 !important;
+}
+
+.admin-workspace span.bg-blue-50,
+.admin-workspace span.bg-blue-100,
+.admin-workspace span.bg-indigo-50 {
+  background-color: #dbeafe !important;
+  color: #1e40af !important;
+  border: 1px solid #93c5fd !important;
+  font-weight: 800 !important;
 }

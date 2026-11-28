@@ -20,6 +20,8 @@ from .views import (
     food_rating_view,
     verify_rating_order_view,
     health_check,
+    mongodb_status_view,
+    mongodb_sync_view,
     menu_vote_view,
     public_live_display,
     public_restaurant_list,
@@ -70,6 +72,16 @@ urlpatterns = [
         "health-check/",
         health_check,
         name="health_check",
+    ),
+    path(
+        "mongodb/status/",
+        mongodb_status_view,
+        name="mongodb_status",
+    ),
+    path(
+        "mongodb/sync/",
+        mongodb_sync_view,
+        name="mongodb_sync",
     ),
     path(
         "restaurants/",

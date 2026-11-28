@@ -184,55 +184,62 @@ export default function Reports() {
     : [];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <p className="text-sm font-medium text-indigo-600">BUSINESS INSIGHTS</p>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900">Reports &amp; Analytics</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Review saved sales, orders, popular items, inventory, and purchase orders.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="sr-only" htmlFor="report-restaurant">Restaurant</label>
-          <select
-            id="report-restaurant"
-            value={restaurantId ?? ""}
-            onChange={(event) => {
-              setError("");
-              const selectedId = Number(event.target.value);
-              storeSelectedRestaurantId(selectedId);
-              setRestaurantId(selectedId);
-            }}
-            disabled={loadingRestaurants || restaurants.length === 0}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500"
-          >
-            {restaurants.map((restaurant) => (
-              <option key={restaurant.id} value={restaurant.id}>{restaurant.name}</option>
-            ))}
-          </select>
-          <label className="sr-only" htmlFor="report-period">Report date range</label>
-          <select
-            id="report-period"
-            value={period}
-            onChange={(event) => {
-              setError("");
-              setPeriod(event.target.value as Period);
-            }}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none focus:border-indigo-500"
-          >
-            <option value="Today">Today</option>
-            <option value="7 Days">Last 7 Days</option>
-            <option value="30 Days">Last 30 Days</option>
-          </select>
-          <button
-            type="button"
-            onClick={exportCsv}
-            disabled={!report || loadingReport}
-            className="rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Export CSV
-          </button>
+    <div className="space-y-8">
+      <div className="relative overflow-hidden rounded-3xl border-2 border-amber-300 bg-white p-6 shadow-xl sm:p-8">
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="h-3 w-3 rounded-full bg-emerald-500 animate-pulse" />
+              <p className="text-xs font-black uppercase tracking-widest text-amber-700">
+                RV College of Engineering • Performance & Financials
+              </p>
+            </div>
+            <h1 className="mt-2 text-3xl font-black text-slate-950 sm:text-4xl">Reports & Analytics</h1>
+            <p className="mt-1 text-sm font-medium text-slate-600">
+              Live canteen revenue, dish sales volume, student traffic trends, and inventory stock usage.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="sr-only" htmlFor="report-restaurant">Restaurant</label>
+            <select
+              id="report-restaurant"
+              value={restaurantId ?? ""}
+              onChange={(event) => {
+                setError("");
+                const selectedId = Number(event.target.value);
+                storeSelectedRestaurantId(selectedId);
+                setRestaurantId(selectedId);
+              }}
+              disabled={loadingRestaurants || restaurants.length === 0}
+              className="rounded-2xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-amber-500 shadow-sm"
+            >
+              {restaurants.map((restaurant) => (
+                <option key={restaurant.id} value={restaurant.id}>{restaurant.name}</option>
+              ))}
+            </select>
+            <label className="sr-only" htmlFor="report-period">Report date range</label>
+            <select
+              id="report-period"
+              value={period}
+              onChange={(event) => {
+                setError("");
+                setPeriod(event.target.value as Period);
+              }}
+              className="rounded-2xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-amber-500 shadow-sm"
+            >
+              <option value="Today">Today</option>
+              <option value="7 Days">Last 7 Days</option>
+              <option value="30 Days">Last 30 Days</option>
+            </select>
+            <button
+              type="button"
+              onClick={exportCsv}
+              disabled={!report || loadingReport}
+              className="rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 px-5 py-3 text-sm font-black text-slate-950 shadow-lg shadow-amber-500/25 transition hover:brightness-110 disabled:opacity-50"
+            >
+              Export CSV
+            </button>
+          </div>
         </div>
       </div>
 

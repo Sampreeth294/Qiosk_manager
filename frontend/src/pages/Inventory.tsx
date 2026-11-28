@@ -486,7 +486,7 @@ export default function Inventory() {
             <div className="flex items-end">
               <button
                 type="submit"
-                className="w-full rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+                className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2.5 text-sm font-black text-slate-950 shadow-md hover:brightness-110 active:scale-95 transition"
               >
                 Save item
               </button>

@@ -77,52 +77,59 @@ export default function CustomerRatings() {
   }, [search, summary]);
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-sm font-bold uppercase tracking-wide text-violet-700">Customer experience</p>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900">Food Ratings &amp; Feedback</h1>
-          <p className="mt-1 text-sm text-slate-500">Verified ratings from completed orders. Customer identity is not included.</p>
+    <div className="space-y-8">
+      <header className="relative overflow-hidden rounded-3xl border-2 border-amber-300 bg-white p-6 shadow-xl sm:p-8">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="h-3 w-3 rounded-full bg-amber-500 animate-pulse" />
+              <p className="text-xs font-black uppercase tracking-widest text-amber-700">
+                RV College of Engineering • Student & Faculty Feedback
+              </p>
+            </div>
+            <h1 className="mt-2 text-3xl font-black text-slate-950 sm:text-4xl">Food Ratings & Feedback</h1>
+            <p className="mt-1 text-sm font-medium text-slate-600">Verified taste ratings from completed canteen orders.</p>
+          </div>
+          <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
+            Canteen Outlet
+            <select
+              value={restaurantId ?? ""}
+              disabled={loadingRestaurants || restaurants.length === 0}
+              onChange={(event) => {
+                setError("");
+                const selectedId = Number(event.target.value);
+                storeSelectedRestaurantId(selectedId);
+                setRestaurantId(selectedId);
+              }}
+              className="mt-1 block min-w-56 rounded-2xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-amber-500 shadow-sm"
+            >
+              {restaurants.map((restaurant) => <option key={restaurant.id} value={restaurant.id}>{restaurant.name}</option>)}
+            </select>
+          </label>
         </div>
-        <label className="text-sm font-semibold text-slate-700">
-          Restaurant
-          <select
-            value={restaurantId ?? ""}
-            disabled={loadingRestaurants || restaurants.length === 0}
-            onChange={(event) => {
-              setError("");
-              const selectedId = Number(event.target.value);
-              storeSelectedRestaurantId(selectedId);
-              setRestaurantId(selectedId);
-            }}
-            className="mt-2 block min-w-56 rounded-xl border border-slate-300 bg-white px-4 py-3"
-          >
-            {restaurants.map((restaurant) => <option key={restaurant.id} value={restaurant.id}>{restaurant.name}</option>)}
-          </select>
-        </label>
       </header>
 
-      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
-      {loading && <p role="status" className="rounded-xl bg-white p-8 text-center text-slate-600">Loading rating data…</p>}
-      {!loadingRestaurants && restaurants.length === 0 && !error && <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-600">No restaurant access is available.</p>}
+      {error && <p role="alert" className="rounded-2xl border-2 border-rose-300 bg-rose-50 px-5 py-4 text-sm font-bold text-rose-800 shadow-md">{error}</p>}
+      {loading && <p role="status" className="rounded-3xl border-2 border-slate-200 bg-white p-12 text-center text-lg font-bold text-slate-600 shadow-md">Loading rating data…</p>}
+      {!loadingRestaurants && restaurants.length === 0 && !error && <p className="rounded-3xl border-2 border-slate-200 bg-white p-12 text-center text-slate-600 shadow-md">No restaurant access is available.</p>}
 
       {summary && !loading && (
         <>
-          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-sm text-slate-500">Average food rating</p>
-              <p className="mt-3 text-3xl font-bold text-slate-900">{Number(summary.average_rating).toFixed(1)} <span className="text-amber-500">★</span></p>
-              <p className="mt-2 text-xs text-slate-500">Across verified feedback</p>
+          <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            <article className="rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-md transition hover:border-amber-400">
+              <p className="text-xs font-black uppercase tracking-wider text-slate-500">Average food rating</p>
+              <p className="mt-2 text-4xl font-black text-amber-600">{Number(summary.average_rating).toFixed(1)} <span className="text-amber-500">★</span></p>
+              <p className="mt-1 text-xs font-medium text-slate-500">Across verified feedback</p>
             </article>
-            <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-sm text-slate-500">Total ratings</p>
-              <p className="mt-3 text-3xl font-bold text-slate-900">{summary.rating_count.toLocaleString()}</p>
-              <p className="mt-2 text-xs text-slate-500">One rating per ordered dish</p>
+            <article className="rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-md transition hover:border-emerald-400">
+              <p className="text-xs font-black uppercase tracking-wider text-slate-500">Total ratings</p>
+              <p className="mt-2 text-4xl font-black text-emerald-700">{summary.rating_count.toLocaleString()}</p>
+              <p className="mt-1 text-xs font-medium text-slate-500">One rating per ordered dish</p>
             </article>
-            <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-sm text-slate-500">Dishes rated</p>
-              <p className="mt-3 text-3xl font-bold text-slate-900">{summary.dishes.length.toLocaleString()}</p>
-              <p className="mt-2 text-xs text-slate-500">With at least one rating</p>
+            <article className="rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-md transition hover:border-sky-400">
+              <p className="text-xs font-black uppercase tracking-wider text-slate-500">Dishes rated</p>
+              <p className="mt-2 text-4xl font-black text-sky-700">{summary.dishes.length.toLocaleString()}</p>
+              <p className="mt-1 text-xs font-medium text-slate-500">With verified student ratings</p>
             </article>
           </section>
 

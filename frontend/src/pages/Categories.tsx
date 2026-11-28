@@ -219,19 +219,21 @@ export default function Categories() {
   const activeCount = categories.filter((c) => c.is_active).length;
 
   return (
-    <main className="min-h-screen bg-gray-50 p-4 text-gray-800 sm:p-8">
-      <div className="mx-auto max-w-7xl space-y-8">
-        <header>
-          <p className="text-sm font-semibold uppercase tracking-wider text-indigo-600">
-            Kiosk Manager
+    <div className="space-y-8">
+      <header className="relative overflow-hidden rounded-3xl border-2 border-amber-300 bg-white p-6 shadow-xl sm:p-8">
+        <div className="flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-full bg-amber-500 animate-pulse" />
+          <p className="text-xs font-black uppercase tracking-widest text-amber-700">
+            RV College of Engineering • Menu Organization
           </p>
-          <h1 className="mt-2 text-3xl font-bold">
-            Category Management
-          </h1>
-          <p className="mt-2 text-gray-500">
-            Organize menu items into restaurant categories.
-          </p>
-        </header>
+        </div>
+        <h1 className="mt-2 text-3xl font-black text-slate-950 sm:text-4xl">
+          Category Management
+        </h1>
+        <p className="mt-1 text-sm font-medium text-slate-600">
+          Organize canteen menu items into Breakfast, Lunch, Snacks, Chaat, and Beverage categories.
+        </p>
+      </header>
 
         {error && (
           <div role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">
@@ -440,15 +442,14 @@ export default function Categories() {
           )}
         </section>
       </div>
-    </main>
-  );
-}
+    );
+  }
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-xl border bg-white p-5 shadow-sm">
-      <p className="text-sm text-gray-500">{label}</p>
-      <p className="mt-2 text-3xl font-bold">{value}</p>
+    <div className="rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-md transition hover:border-amber-400">
+      <p className="text-xs font-black uppercase tracking-wider text-slate-500">{label}</p>
+      <p className="mt-2 text-4xl font-black text-amber-700">{value}</p>
     </div>
   );
 }

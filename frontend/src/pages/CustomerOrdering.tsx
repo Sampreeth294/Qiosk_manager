@@ -399,39 +399,29 @@ export default function CustomerOrdering() {
   }
 
   return (
-    <div className="relative min-h-screen bg-canteen-order text-slate-100">
+    <div className="relative min-h-screen bg-canteen-order text-slate-900">
       {/* 10-Foot Distance Optimized Header Bar */}
-      <header className="sticky top-0 z-30 border-b border-amber-500/20 bg-slate-950/85 px-4 py-4 shadow-2xl backdrop-blur-xl sm:px-8">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 px-4 py-4 shadow-sm backdrop-blur-xl sm:px-8">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           {/* Brand & Kiosk Station info */}
           <div className="flex items-center gap-4">
             <Link
               to="/"
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-2xl font-black text-slate-950 shadow-lg shadow-amber-500/25 transition hover:scale-105"
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-2xl font-black text-white shadow-lg shadow-amber-500/25 transition hover:scale-105"
               title="Return to Welcome Screen"
             >
               Q
             </Link>
 
             <div>
-<<<<<<< HEAD
-              <h1 className="text-lg font-bold">
-                {restaurants.find(
-                  (restaurant) => restaurant.id === selectedRestaurantId,
-                )?.name ?? "Kiosk Ordering"}
-              </h1>
-              <p className="text-xs text-slate-500">
-                Fresh food, made with care
-=======
               <div className="flex items-center gap-2">
-                <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                <h1 className="text-xl font-black tracking-tight text-white sm:text-2xl">
+                <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                <h1 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
                   {restaurants.find((r) => r.id === selectedRestaurantId)?.name ?? "RVCE Canteen"}
                 </h1>
               </div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-amber-300/90 sm:text-sm">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-700 sm:text-sm">
                 RV College of Engineering • {currentTime}
->>>>>>> 89d3e54 (Save my local changes)
               </p>
             </div>
           </div>
@@ -440,7 +430,7 @@ export default function CustomerOrdering() {
           <div className="flex items-center gap-3">
             <Link
               to="/menu-voting"
-              className="flex items-center gap-2 rounded-2xl border-2 border-emerald-400/80 bg-emerald-950/70 px-4 py-3 text-sm font-black text-emerald-300 shadow backdrop-blur transition hover:bg-emerald-900/80"
+              className="flex items-center gap-2 rounded-2xl border-2 border-emerald-400 bg-emerald-50 px-4 py-3 text-sm font-black text-emerald-800 shadow-sm transition hover:bg-emerald-100"
               title="Vote on Tomorrow's Menu"
             >
               <span>🗳️ Tomorrow's Menu Poll</span>
@@ -448,7 +438,7 @@ export default function CustomerOrdering() {
 
             <Link
               to="/live-display"
-              className="hidden items-center gap-2 rounded-xl border border-white/20 bg-slate-900/80 px-4 py-3 text-sm font-bold text-sky-400 shadow backdrop-blur transition hover:bg-slate-800 sm:flex"
+              className="hidden items-center gap-2 rounded-xl border-2 border-sky-200 bg-sky-50 px-4 py-3 text-sm font-bold text-sky-800 shadow-sm transition hover:bg-sky-100 sm:flex"
             >
               <span>📟 Live Display</span>
             </Link>
@@ -461,19 +451,19 @@ export default function CustomerOrdering() {
                 setShowCartDrawer(true);
               }}
               disabled={loading}
-              className={`flex items-center gap-3 rounded-2xl px-5 py-3.5 text-base font-extrabold shadow-xl transition-all duration-200 active:scale-95 ${
+              className={`flex items-center gap-3 rounded-2xl px-5 py-3.5 text-base font-extrabold shadow-md transition-all duration-200 active:scale-95 ${
                 cartCount > 0
-                  ? "bg-gradient-to-r from-amber-500 via-amber-400 to-orange-500 text-slate-950 shadow-amber-500/30 hover:brightness-110"
-                  : "border border-white/20 bg-slate-900/80 text-slate-300 hover:bg-slate-800"
+                  ? "bg-gradient-to-r from-amber-500 via-amber-400 to-orange-500 text-white shadow-amber-500/30 hover:brightness-105"
+                  : "border-2 border-slate-200 bg-white text-slate-700 hover:border-amber-400"
               }`}
             >
               <span className="text-xl">🛒</span>
               <span>My Tray</span>
-              <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-slate-950 px-2 text-xs font-black text-amber-400 shadow">
+              <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-slate-900 px-2 text-xs font-black text-white shadow">
                 {cartCount}
               </span>
               {cartCount > 0 && (
-                <span className="hidden font-black text-slate-950 sm:inline">
+                <span className="hidden font-black text-white sm:inline">
                   • {formatPrice(total)}
                 </span>
               )}
@@ -486,8 +476,8 @@ export default function CustomerOrdering() {
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-8 sm:py-8">
         {/* Restaurant selector if multiple */}
         {restaurants.length > 1 && (
-          <div className="mb-6 flex items-center justify-between rounded-2xl border border-white/10 bg-slate-950/70 p-4 backdrop-blur-md">
-            <span className="text-base font-bold text-amber-300">Selected Canteen:</span>
+          <div className="mb-6 flex items-center justify-between rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-sm">
+            <span className="text-base font-bold text-slate-800">Selected Canteen:</span>
             <select
               value={restaurantId}
               onChange={(e) => {
@@ -495,7 +485,7 @@ export default function CustomerOrdering() {
                 setSelectedCategory("All Items");
                 setCart([]);
               }}
-              className="rounded-xl border border-amber-400/40 bg-slate-900 px-4 py-2.5 text-base font-bold text-white outline-none focus:ring-2 focus:ring-amber-400"
+              className="rounded-xl border-2 border-slate-300 bg-white px-4 py-2.5 text-base font-bold text-slate-900 outline-none focus:border-amber-500"
             >
               {restaurants.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -507,7 +497,7 @@ export default function CustomerOrdering() {
         )}
 
         {/* Search & Voice Search Controls - High Usability from 10ft */}
-        <section className="mb-8 rounded-3xl border border-white/15 bg-slate-950/75 p-5 shadow-2xl backdrop-blur-xl sm:p-6">
+        <section className="mb-8 rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-lg sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
             {/* Search input */}
             <div className="relative flex-1">
@@ -519,13 +509,13 @@ export default function CustomerOrdering() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search food by name (e.g. Masala Dosa, Coffee)..."
-                className="w-full rounded-2xl border-2 border-white/20 bg-slate-900/90 py-4 pl-14 pr-12 text-lg font-bold text-white placeholder-slate-400 shadow-inner outline-none transition focus:border-amber-400 focus:ring-4 focus:ring-amber-400/20"
+                className="w-full rounded-2xl border-2 border-slate-200 bg-slate-50 py-4 pl-14 pr-12 text-lg font-bold text-slate-900 placeholder-slate-400 shadow-inner outline-none transition focus:border-amber-500 focus:bg-white focus:ring-4 focus:ring-amber-500/20"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch("")}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full bg-slate-700 p-1.5 text-xs text-white hover:bg-slate-600"
+                  className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full bg-slate-200 p-1.5 text-xs text-slate-700 hover:bg-slate-300"
                 >
                   ✕
                 </button>
@@ -536,10 +526,10 @@ export default function CustomerOrdering() {
             <button
               type="button"
               onClick={handleVoiceSearch}
-              className={`flex shrink-0 items-center justify-center gap-3 rounded-2xl px-6 py-4 text-base font-black shadow-xl transition-all duration-200 active:scale-95 ${
+              className={`flex shrink-0 items-center justify-center gap-3 rounded-2xl px-6 py-4 text-base font-black shadow-md transition-all duration-200 active:scale-95 ${
                 isListening
                   ? "voice-listening bg-rose-600 text-white"
-                  : "border-2 border-amber-400/80 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 hover:brightness-110"
+                  : "bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:brightness-105"
               }`}
               title="Click and speak food name"
             >
@@ -562,8 +552,8 @@ export default function CustomerOrdering() {
                     onClick={() => setSelectedCategory(cat.id)}
                     className={`flex shrink-0 items-center gap-2.5 rounded-2xl px-6 py-3.5 text-base font-extrabold tracking-wide transition-all duration-200 ${
                       isSelected
-                        ? "bg-amber-400 text-slate-950 shadow-[0_0_25px_rgba(250,204,21,0.5)] scale-105"
-                        : "border border-white/15 bg-slate-900/80 text-slate-300 hover:border-amber-400/50 hover:bg-slate-800"
+                        ? "bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg shadow-amber-500/30 scale-105"
+                        : "border-2 border-slate-200 bg-white text-slate-700 hover:border-amber-400 hover:text-amber-900"
                     }`}
                   >
                     <span className="text-xl">{icon}</span>
@@ -577,7 +567,7 @@ export default function CustomerOrdering() {
 
         {/* Load Error alert */}
         {loadError && (
-          <div className="mb-8 flex items-center justify-between rounded-2xl border border-rose-500 bg-rose-950/80 p-5 text-rose-200 backdrop-blur-md">
+          <div className="mb-8 flex items-center justify-between rounded-2xl border-2 border-rose-300 bg-rose-50 p-5 text-rose-800 shadow-sm">
             <span className="text-lg font-bold">{loadError}</span>
             <button
               type="button"
@@ -596,15 +586,15 @@ export default function CustomerOrdering() {
         {/* Menu Items Grid - 10-Foot Visibility Scale */}
         <section>
           {loading ? (
-            <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-16 text-center backdrop-blur-xl">
+            <div className="rounded-3xl border-2 border-slate-200 bg-white p-16 text-center shadow-md">
               <span className="text-5xl animate-bounce">🍲</span>
-              <p className="mt-4 text-2xl font-bold text-amber-300">Loading Canteen Menu...</p>
+              <p className="mt-4 text-2xl font-bold text-amber-700">Loading Canteen Menu...</p>
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="rounded-3xl border border-white/15 bg-slate-950/80 p-16 text-center backdrop-blur-xl">
+            <div className="rounded-3xl border-2 border-slate-200 bg-white p-16 text-center shadow-md">
               <span className="text-5xl">🔍</span>
-              <p className="mt-4 text-2xl font-bold text-white">No items found</p>
-              <p className="mt-2 text-base text-slate-400">
+              <p className="mt-4 text-2xl font-bold text-slate-900">No items found</p>
+              <p className="mt-2 text-base text-slate-500">
                 Try searching for something else or tap another category above.
               </p>
               <button
@@ -626,32 +616,32 @@ export default function CustomerOrdering() {
                 return (
                   <article
                     key={item.id}
-                    className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border-2 border-white/15 bg-slate-900/90 shadow-2xl backdrop-blur-xl transition-all duration-300 hover:-translate-y-2 hover:border-amber-400 hover:shadow-[0_20px_50px_rgba(0,0,0,0.8)]"
+                    className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border-2 border-slate-200 bg-white shadow-md transition-all duration-300 hover:-translate-y-2 hover:border-amber-400 hover:shadow-2xl"
                   >
                     {/* Dish Photo Container */}
-                    <div className="relative h-60 w-full overflow-hidden bg-slate-950">
+                    <div className="relative h-60 w-full overflow-hidden bg-slate-100">
                       <img
                         src={item.imageUrl || "/images/canteen_blurred.jpg"}
                         alt={item.name}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-108"
                         loading="lazy"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-transparent to-black/30" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
 
                       {/* Category Tag & Pure Veg Indicator */}
                       <div className="absolute left-4 top-4 flex items-center gap-2">
-                        <span className="flex h-7 items-center gap-1.5 rounded-full border border-emerald-400/50 bg-slate-950/85 px-3 text-xs font-black text-emerald-400 shadow backdrop-blur">
-                          <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                        <span className="flex h-7 items-center gap-1.5 rounded-full border-2 border-emerald-400 bg-white/95 px-3 text-xs font-black text-emerald-800 shadow">
+                          <span className="h-2 w-2 rounded-full bg-emerald-500" />
                           VEG
                         </span>
-                        <span className="rounded-full border border-white/20 bg-slate-950/80 px-3 py-1 text-xs font-bold text-slate-300 shadow backdrop-blur">
+                        <span className="rounded-full border border-slate-200 bg-white/95 px-3 py-1 text-xs font-bold text-slate-700 shadow">
                           {item.category}
                         </span>
                       </div>
 
                       {/* Huge Price Badge on Image (Visible from 10ft) */}
-                      <div className="absolute bottom-4 right-4 rounded-2xl border border-amber-400/50 bg-slate-950/90 px-4 py-2 shadow-2xl backdrop-blur-md">
-                        <span className="kiosk-glow-amber text-3xl font-black text-amber-400">
+                      <div className="absolute bottom-4 right-4 rounded-2xl border-2 border-amber-300 bg-white/95 px-4 py-2 shadow-lg backdrop-blur-md">
+                        <span className="text-3xl font-black text-amber-700">
                           {formatPrice(item.price)}
                         </span>
                       </div>
@@ -660,45 +650,45 @@ export default function CustomerOrdering() {
                     {/* Dish Details */}
                     <div className="flex flex-1 flex-col justify-between p-6">
                       <div>
-                        <h3 className="kiosk-text-shadow text-2xl font-black text-white sm:text-3xl">
+                        <h3 className="text-2xl font-black text-slate-900 sm:text-3xl">
                           {item.name}
                         </h3>
-                        <p className="mt-2 line-clamp-2 text-base font-medium leading-relaxed text-slate-300">
+                        <p className="mt-2 line-clamp-2 text-base font-medium leading-relaxed text-slate-600">
                           {item.description}
                         </p>
                       </div>
 
                       {/* 10-Foot Touch Target Order Controls */}
-                      <div className="mt-6 pt-4 border-t border-white/10">
+                      <div className="mt-6 pt-4 border-t border-slate-100">
                         {qtyInCart === 0 ? (
                           <button
                             type="button"
                             onClick={() => addToCart(item)}
-                            className="flex w-full items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-orange-500 py-4 text-xl font-black text-slate-950 shadow-lg shadow-amber-500/25 transition-all duration-200 hover:brightness-110 active:scale-95"
+                            className="flex w-full items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-orange-500 py-4 text-xl font-black text-white shadow-md transition-all duration-200 hover:brightness-105 active:scale-95"
                           >
                             <span className="text-2xl">+</span>
                             <span>Add to Tray</span>
                           </button>
                         ) : (
-                          <div className="flex items-center justify-between rounded-2xl border-2 border-amber-400/70 bg-slate-950/90 p-2 shadow-xl">
+                          <div className="flex items-center justify-between rounded-2xl border-2 border-amber-300 bg-amber-50/80 p-2 shadow-sm">
                             <button
                               type="button"
                               onClick={() => changeQuantity(item.id, -1)}
-                              className="flex h-12 w-14 items-center justify-center rounded-xl bg-rose-600/90 text-2xl font-black text-white transition hover:bg-rose-500 active:scale-90"
+                              className="flex h-12 w-14 items-center justify-center rounded-xl bg-rose-600 text-2xl font-black text-white transition hover:bg-rose-500 active:scale-90"
                               title="Decrease quantity"
                             >
                               −
                             </button>
 
                             <div className="text-center">
-                              <span className="text-2xl font-black text-amber-400">{qtyInCart}</span>
-                              <span className="block text-[11px] font-bold uppercase text-slate-400">in tray</span>
+                              <span className="text-2xl font-black text-amber-800">{qtyInCart}</span>
+                              <span className="block text-[11px] font-bold uppercase text-slate-600">in tray</span>
                             </div>
 
                             <button
                               type="button"
                               onClick={() => changeQuantity(item.id, 1)}
-                              className="flex h-12 w-14 items-center justify-center rounded-xl bg-emerald-600/90 text-2xl font-black text-white transition hover:bg-emerald-500 active:scale-90"
+                              className="flex h-12 w-14 items-center justify-center rounded-xl bg-emerald-600 text-2xl font-black text-white transition hover:bg-emerald-500 active:scale-90"
                               title="Increase quantity"
                             >
                               +
@@ -717,17 +707,17 @@ export default function CustomerOrdering() {
 
       {/* Floating 10-Foot Distance Bottom Bar when items exist in Tray */}
       {cartCount > 0 && !showCheckout && (
-        <div className="sticky bottom-0 z-20 border-t-2 border-amber-400 bg-slate-950/95 px-6 py-4 shadow-[0_-15px_40px_rgba(0,0,0,0.85)] backdrop-blur-2xl">
+        <div className="sticky bottom-0 z-20 border-t-2 border-amber-300 bg-white/95 px-6 py-4 shadow-2xl backdrop-blur-2xl">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-400 text-3xl font-black text-slate-950 shadow-lg shadow-amber-400/30">
+              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-3xl font-black text-white shadow-lg">
                 🛒
               </span>
               <div>
-                <p className="text-base font-bold text-slate-300">
+                <p className="text-base font-bold text-slate-600">
                   {cartCount} item{cartCount === 1 ? "" : "s"} added
                 </p>
-                <p className="kiosk-glow-amber text-3xl font-black text-amber-400 sm:text-4xl">
+                <p className="text-3xl font-black text-amber-700 sm:text-4xl">
                   Total: {formatPrice(total)}
                 </p>
               </div>
@@ -737,7 +727,7 @@ export default function CustomerOrdering() {
               <button
                 type="button"
                 onClick={() => setCart([])}
-                className="rounded-2xl border border-white/20 bg-slate-900 px-5 py-4 text-base font-bold text-rose-400 hover:bg-rose-950/50"
+                className="rounded-2xl border-2 border-slate-300 bg-white px-5 py-4 text-base font-bold text-rose-600 hover:bg-rose-50"
               >
                 Clear
               </button>
@@ -748,58 +738,11 @@ export default function CustomerOrdering() {
                   setCheckoutError("");
                   setShowCheckout(true);
                 }}
-                className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-500 px-8 py-4 text-xl font-black text-slate-950 shadow-2xl shadow-emerald-500/40 transition hover:brightness-110 active:scale-95"
+                className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 px-8 py-4 text-xl font-black text-white shadow-xl shadow-emerald-600/30 transition hover:brightness-105 active:scale-95"
               >
                 <span>Proceed to Checkout</span>
                 <span className="text-2xl">→</span>
               </button>
-<<<<<<< HEAD
-            </>
-          )}
-
-          {checkoutError && !showCheckout && (
-            <p
-              role="alert"
-              className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-800"
-            >
-              {checkoutError}
-            </p>
-          )}
-
-        </section>
-      </main>
-
-      {createdOrder && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4"
-          role="presentation"
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="order-receipt-title"
-            className="my-auto w-full max-w-sm rounded-lg bg-white p-6 font-mono text-sm text-slate-900 shadow-2xl"
-          >
-            <header className="border-b border-dashed border-slate-400 pb-4 text-center">
-              <p className="text-xs uppercase tracking-widest">Kiosk Manager</p>
-              <h2 id="order-receipt-title" className="mt-2 text-lg font-bold">
-                Order Receipt
-              </h2>
-              <p className="mt-1 text-xs">{createdOrder.restaurant_name}</p>
-              <p className="mt-2 text-xs">
-                {new Date(createdOrder.created_at).toLocaleString()}
-              </p>
-            </header>
-
-            <div className="space-y-1 border-b border-dashed border-slate-400 py-4 text-xs">
-              <p>Order No: <span className="break-all font-bold">{createdOrder.display_order_number ?? createdOrder.order_number}</span></p>
-              <p>Type: {createdOrder.order_type === "DINE_IN" ? "Dine-in" : "Takeaway"}</p>
-              {createdOrder.order_type === "DINE_IN" && createdOrder.table_number && (
-                <p>Table: {createdOrder.table_number}</p>
-              )}
-              <p>Status: {createdOrder.status}</p>
-=======
->>>>>>> 89d3e54 (Save my local changes)
             </div>
           </div>
         </div>
@@ -807,14 +750,14 @@ export default function CustomerOrdering() {
 
       {/* Cart Tray Drawer Modal */}
       {showCartDrawer && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/80 backdrop-blur-sm">
-          <div className="relative flex h-full w-full max-w-md flex-col bg-slate-900 border-l border-white/10 p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
-              <h2 className="text-2xl font-black text-white">Your Tray ({cartCount})</h2>
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-sm">
+          <div className="relative flex h-full w-full max-w-md flex-col bg-white border-l border-slate-200 p-6 shadow-2xl text-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+              <h2 className="text-2xl font-black text-slate-900">Your Tray ({cartCount})</h2>
               <button
                 type="button"
                 onClick={() => setShowCartDrawer(false)}
-                className="rounded-xl bg-slate-800 p-2 text-xl font-bold text-slate-300 hover:bg-slate-700"
+                className="rounded-xl bg-slate-100 p-2 text-xl font-bold text-slate-600 hover:bg-slate-200"
               >
                 ✕
               </button>
@@ -824,32 +767,32 @@ export default function CustomerOrdering() {
               {cart.length === 0 ? (
                 <div className="py-20 text-center">
                   <span className="text-5xl">🛍️</span>
-                  <p className="mt-4 text-xl font-bold text-slate-300">Tray is empty</p>
-                  <p className="mt-2 text-sm text-slate-400">Add food from the menu to get started.</p>
+                  <p className="mt-4 text-xl font-bold text-slate-700">Tray is empty</p>
+                  <p className="mt-2 text-sm text-slate-500">Add food from the menu to get started.</p>
                 </div>
               ) : (
                 cart.map(({ item, quantity }) => (
-                  <div key={item.id} className="flex items-center justify-between rounded-2xl bg-slate-950/70 p-4 border border-white/10">
+                  <div key={item.id} className="flex items-center justify-between rounded-2xl bg-slate-50 p-4 border border-slate-200">
                     <div className="flex items-center gap-3">
                       <img src={item.imageUrl || "/images/canteen_blurred.jpg"} alt="" className="h-14 w-14 rounded-xl object-cover" />
                       <div>
-                        <p className="font-bold text-white text-base">{item.name}</p>
-                        <p className="text-sm font-semibold text-amber-400">{formatPrice(item.price)} each</p>
+                        <p className="font-bold text-slate-900 text-base">{item.name}</p>
+                        <p className="text-sm font-semibold text-amber-700">{formatPrice(item.price)} each</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => changeQuantity(item.id, -1)}
-                        className="h-9 w-9 rounded-lg bg-slate-800 text-lg font-bold hover:bg-slate-700"
+                        className="h-9 w-9 rounded-lg bg-white border border-slate-300 text-lg font-bold text-slate-800 hover:bg-slate-100"
                       >
                         −
                       </button>
-                      <span className="min-w-6 text-center font-bold text-base">{quantity}</span>
+                      <span className="min-w-6 text-center font-bold text-base text-slate-900">{quantity}</span>
                       <button
                         type="button"
                         onClick={() => changeQuantity(item.id, 1)}
-                        className="h-9 w-9 rounded-lg bg-slate-800 text-lg font-bold hover:bg-slate-700"
+                        className="h-9 w-9 rounded-lg bg-white border border-slate-300 text-lg font-bold text-slate-800 hover:bg-slate-100"
                       >
                         +
                       </button>
@@ -860,10 +803,10 @@ export default function CustomerOrdering() {
             </div>
 
             {cart.length > 0 && (
-              <div className="border-t border-white/10 pt-4">
+              <div className="border-t border-slate-200 pt-4">
                 <div className="flex justify-between items-center mb-4">
-                  <span className="text-lg text-slate-300 font-bold">Total Amount:</span>
-                  <span className="text-3xl font-black text-amber-400">{formatPrice(total)}</span>
+                  <span className="text-lg text-slate-600 font-bold">Total Amount:</span>
+                  <span className="text-3xl font-black text-amber-700">{formatPrice(total)}</span>
                 </div>
                 <button
                   type="button"
@@ -871,7 +814,7 @@ export default function CustomerOrdering() {
                     setShowCartDrawer(false);
                     setShowCheckout(true);
                   }}
-                  className="w-full rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 py-4 text-xl font-black text-slate-950 shadow-xl hover:brightness-110"
+                  className="w-full rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 py-4 text-xl font-black text-white shadow-xl hover:brightness-105"
                 >
                   Proceed to Checkout →
                 </button>
@@ -881,19 +824,19 @@ export default function CustomerOrdering() {
         </div>
       )}
 
-      {/* Checkout & UPI Payment Modal (Styled with Canteen Payment Background) */}
+      {/* Checkout & UPI Payment Modal */}
       {showCheckout && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/85 p-4 backdrop-blur-md">
-          <div className="relative w-full max-w-xl rounded-3xl border-2 border-amber-400/50 bg-slate-900/95 p-6 shadow-2xl backdrop-blur-2xl sm:p-8">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-md">
+          <div className="relative w-full max-w-xl rounded-3xl border-2 border-amber-300 bg-white p-6 shadow-2xl sm:p-8 text-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
               <div>
-                <span className="text-xs font-black uppercase tracking-widest text-amber-400">Canteen Checkout</span>
-                <h2 className="text-3xl font-black text-white">Complete Your Order</h2>
+                <span className="text-xs font-black uppercase tracking-widest text-amber-600">Canteen Checkout</span>
+                <h2 className="text-3xl font-black text-slate-900">Complete Your Order</h2>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCheckout(false)}
-                className="rounded-xl bg-slate-800 p-2.5 text-xl font-bold text-slate-300 hover:bg-slate-700"
+                className="rounded-xl bg-slate-100 p-2.5 text-xl font-bold text-slate-600 hover:bg-slate-200"
               >
                 ✕
               </button>
@@ -902,15 +845,15 @@ export default function CustomerOrdering() {
             <form onSubmit={placeOrder} className="mt-6 space-y-6">
               {/* Dine-In or Takeaway Selection */}
               <div>
-                <label className="block text-base font-bold text-slate-200 mb-2">Dining Preference</label>
+                <label className="block text-base font-bold text-slate-800 mb-2">Dining Preference</label>
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => setOrderType("Dine-in")}
                     className={`flex items-center justify-center gap-2 rounded-2xl py-4 text-lg font-black transition ${
                       orderType === "Dine-in"
-                        ? "border-2 border-amber-400 bg-amber-500 text-slate-950 shadow-lg"
-                        : "border border-white/20 bg-slate-800 text-white hover:bg-slate-700"
+                        ? "border-2 border-amber-400 bg-amber-500 text-slate-950 shadow-md"
+                        : "border-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
                     <span>🍽️</span>
@@ -922,8 +865,8 @@ export default function CustomerOrdering() {
                     onClick={() => setOrderType("Takeaway")}
                     className={`flex items-center justify-center gap-2 rounded-2xl py-4 text-lg font-black transition ${
                       orderType === "Takeaway"
-                        ? "border-2 border-amber-400 bg-amber-500 text-slate-950 shadow-lg"
-                        : "border border-white/20 bg-slate-800 text-white hover:bg-slate-700"
+                        ? "border-2 border-amber-400 bg-amber-500 text-slate-950 shadow-md"
+                        : "border-2 border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
                     <span>🛍️</span>
@@ -935,7 +878,7 @@ export default function CustomerOrdering() {
               {/* Table Number if Dine-in */}
               {orderType === "Dine-in" && (
                 <div>
-                  <label htmlFor="table-input" className="block text-base font-bold text-slate-200 mb-2">
+                  <label htmlFor="table-input" className="block text-base font-bold text-slate-800 mb-2">
                     Table / Counter Seat Number
                   </label>
                   <div className="flex items-center gap-2">
@@ -946,8 +889,8 @@ export default function CustomerOrdering() {
                         onClick={() => setTableNumber(num)}
                         className={`h-12 w-12 rounded-xl text-lg font-black transition ${
                           tableNumber === num
-                            ? "bg-amber-400 text-slate-950"
-                            : "bg-slate-800 text-white border border-white/10 hover:bg-slate-700"
+                            ? "bg-amber-500 text-slate-950 shadow"
+                            : "bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200"
                         }`}
                       >
                         {num}
@@ -959,30 +902,30 @@ export default function CustomerOrdering() {
                       value={tableNumber}
                       onChange={(e) => setTableNumber(e.target.value)}
                       placeholder="Other"
-                      className="h-12 w-24 rounded-xl border border-white/20 bg-slate-800 px-3 text-center text-lg font-bold text-white outline-none focus:border-amber-400"
+                      className="h-12 w-24 rounded-xl border-2 border-slate-200 bg-white px-3 text-center text-lg font-bold text-slate-900 outline-none focus:border-amber-500"
                     />
                   </div>
                 </div>
               )}
 
-              {/* Payment Method - Includes UPI QR Code (from Canteen Zip) */}
+              {/* Payment Method */}
               <div>
-                <label className="block text-base font-bold text-slate-200 mb-2">Select Payment Method</label>
+                <label className="block text-base font-bold text-slate-800 mb-2">Select Payment Method</label>
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => setPaymentMethod("UPI")}
                     className={`rounded-2xl p-4 text-left border-2 transition ${
                       paymentMethod === "UPI"
-                        ? "border-emerald-400 bg-emerald-950/40 text-white"
-                        : "border-white/15 bg-slate-800 text-slate-300"
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-950 shadow-sm"
+                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xl font-black">📱 UPI QR Scan</span>
-                      <span className="text-xs font-bold text-emerald-400">Instant</span>
+                      <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">Instant</span>
                     </div>
-                    <p className="mt-1 text-xs text-slate-400">GPay, PhonePe, Paytm, BHIM</p>
+                    <p className="mt-1 text-xs text-slate-500">GPay, PhonePe, Paytm, BHIM</p>
                   </button>
 
                   <button
@@ -990,29 +933,29 @@ export default function CustomerOrdering() {
                     onClick={() => setPaymentMethod("CASH_COUNTER")}
                     className={`rounded-2xl p-4 text-left border-2 transition ${
                       paymentMethod === "CASH_COUNTER"
-                        ? "border-amber-400 bg-amber-950/40 text-white"
-                        : "border-white/15 bg-slate-800 text-slate-300"
+                        ? "border-amber-400 bg-amber-50 text-amber-950 shadow-sm"
+                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xl font-black">💵 Pay at Counter</span>
-                      <span className="text-xs font-bold text-amber-400">Cash / Card</span>
+                      <span className="text-xs font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">Cash / Card</span>
                     </div>
-                    <p className="mt-1 text-xs text-slate-400">Pay when collecting token</p>
+                    <p className="mt-1 text-xs text-slate-500">Pay when collecting token</p>
                   </button>
                 </div>
 
-                {/* Simulated UPI QR Code Preview from Canteen Zip */}
+                {/* Simulated UPI QR Code Preview */}
                 {paymentMethod === "UPI" && (
-                  <div className="mt-4 flex flex-col items-center justify-center rounded-2xl border border-white/15 bg-white p-5 text-center text-slate-900 shadow-xl">
-                    <p className="text-sm font-black text-slate-700">Scan & Pay ₹{total.toFixed(2)}</p>
+                  <div className="mt-4 flex flex-col items-center justify-center rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 p-5 text-center text-slate-900 shadow-sm">
+                    <p className="text-sm font-black text-slate-800">Scan & Pay ₹{total.toFixed(2)}</p>
                     <img
                       src="/images/fake_upi_qr.png"
                       alt="UPI QR Code"
-                      className="my-2 h-44 w-44 rounded-xl border-2 border-slate-300 shadow-md"
+                      className="my-2 h-44 w-44 rounded-xl border-2 border-slate-300 shadow-md bg-white p-2"
                     />
-                    <p className="text-xs font-mono font-bold text-slate-600">UPI ID: bmscanteen@upi</p>
-                    <p className="mt-1 text-[11px] font-semibold text-emerald-700">
+                    <p className="text-xs font-mono font-bold text-slate-700">UPI ID: rvcecanteen@upi</p>
+                    <p className="mt-1 text-[11px] font-semibold text-emerald-800">
                       ✓ Instant counter token generated upon tap below
                     </p>
                   </div>
@@ -1020,22 +963,22 @@ export default function CustomerOrdering() {
               </div>
 
               {checkoutError && (
-                <p role="alert" className="rounded-xl border border-rose-500 bg-rose-950/80 p-4 text-base font-bold text-rose-300">
+                <p role="alert" className="rounded-xl border-2 border-rose-300 bg-rose-50 p-4 text-base font-bold text-rose-800">
                   {checkoutError}
                 </p>
               )}
 
               {/* Submit CTA */}
-              <div className="border-t border-white/10 pt-4">
+              <div className="border-t border-slate-200 pt-4">
                 <div className="flex items-center justify-between mb-4">
-                  <span className="text-xl font-bold text-slate-300">Amount Due:</span>
-                  <span className="text-3xl font-black text-amber-400">{formatPrice(total)}</span>
+                  <span className="text-xl font-bold text-slate-600">Amount Due:</span>
+                  <span className="text-3xl font-black text-amber-700">{formatPrice(total)}</span>
                 </div>
 
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-500 py-5 text-2xl font-black text-slate-950 shadow-2xl shadow-emerald-500/40 transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="w-full rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 py-5 text-2xl font-black text-white shadow-xl shadow-emerald-600/30 transition hover:brightness-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {submitting ? "Placing Order..." : "✅ Confirm & Generate Token"}
                 </button>
@@ -1048,39 +991,39 @@ export default function CustomerOrdering() {
       {/* Order Confirmation & 10-Foot Glowing Token Modal */}
       {createdOrder && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-canteen-success bg-slate-950/90 p-4 backdrop-blur-xl"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-xl"
           role="presentation"
         >
-          <div className="relative my-auto w-full max-w-lg rounded-3xl border-4 border-yellow-400/80 bg-slate-950/95 p-8 text-center text-white shadow-[0_0_80px_rgba(0,0,0,0.95)]">
+          <div className="relative my-auto w-full max-w-lg rounded-3xl border-4 border-amber-400 bg-white p-8 text-center text-slate-900 shadow-2xl">
             <span className="text-5xl">🎉</span>
-            <p className="mt-2 text-sm font-extrabold uppercase tracking-widest text-emerald-400">
+            <p className="mt-2 text-sm font-extrabold uppercase tracking-widest text-emerald-700">
               Payment & Order Successful!
             </p>
-            <h2 className="mt-1 text-3xl font-black text-white">Food is Being Prepared</h2>
+            <h2 className="mt-1 text-3xl font-black text-slate-900">Food is Being Prepared</h2>
 
             {/* Massive Glowing Token Badge - 10-Foot Distance Hero */}
-            <div className="kiosk-token-glow my-6 inline-block w-full rounded-3xl border-4 border-yellow-400 bg-slate-900/90 p-6 shadow-2xl">
-              <span className="text-xs font-black uppercase tracking-[0.25em] text-yellow-300">
+            <div className="kiosk-token-glow my-6 inline-block w-full rounded-3xl border-4 border-amber-400 bg-amber-50 p-6 shadow-xl">
+              <span className="text-xs font-black uppercase tracking-[0.25em] text-amber-900">
                 YOUR COUNTER TOKEN NUMBER
               </span>
-              <p className="mt-2 font-mono text-6xl sm:text-7xl font-black tracking-wider text-yellow-400">
+              <p className="mt-2 font-mono text-6xl sm:text-7xl font-black tracking-wider text-amber-700">
                 #{createdOrder.display_order_number ?? createdOrder.order_number.slice(0, 6).toUpperCase()}
               </p>
-              <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-emerald-500/20 px-4 py-1.5 border border-emerald-400/40 text-sm font-bold text-emerald-300">
+              <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-emerald-100 px-4 py-1.5 border border-emerald-300 text-sm font-bold text-emerald-800">
                 <span>⏱️ Estimated Prep Time: 10–15 Minutes</span>
               </div>
             </div>
 
             {/* Order Details & Receipt Content */}
-            <div id="thermal-receipt" className="rounded-2xl border border-white/15 bg-white p-5 text-left font-mono text-sm text-slate-900 shadow">
-              <div className="border-b border-dashed border-slate-400 pb-3 text-center">
-                <p className="font-bold text-base">🧾 RV COLLEGE OF ENGINEERING CANTEEN</p>
+            <div id="thermal-receipt" className="rounded-2xl border-2 border-slate-200 bg-slate-50 p-5 text-left font-mono text-sm text-slate-900 shadow-sm">
+              <div className="border-b border-dashed border-slate-300 pb-3 text-center">
+                <p className="font-bold text-base text-slate-900">🧾 RV COLLEGE OF ENGINEERING CANTEEN</p>
                 <p className="text-xs text-slate-600">Token: #{createdOrder.display_order_number ?? createdOrder.order_number.slice(0, 6)}</p>
                 <p className="text-xs text-slate-500">{new Date(createdOrder.created_at).toLocaleString()}</p>
               </div>
 
-              <div className="my-3 space-y-1.5 border-b border-dashed border-slate-400 pb-3 text-xs">
-                <div className="flex justify-between font-bold">
+              <div className="my-3 space-y-1.5 border-b border-dashed border-slate-300 pb-3 text-xs">
+                <div className="flex justify-between font-bold text-slate-700">
                   <span>Item</span>
                   <span>Qty × Price</span>
                   <span>Total</span>
@@ -1108,7 +1051,7 @@ export default function CustomerOrdering() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="flex-1 rounded-2xl border-2 border-white/30 bg-slate-800 py-4 text-base font-extrabold text-white transition hover:bg-slate-700"
+                className="flex-1 rounded-2xl border-2 border-slate-300 bg-white py-4 text-base font-extrabold text-slate-800 transition hover:bg-slate-100 shadow-sm"
               >
                 🖨️ Print Receipt
               </button>
@@ -1123,7 +1066,7 @@ export default function CustomerOrdering() {
                     },
                   });
                 }}
-                className="flex-1 rounded-2xl border-2 border-yellow-400/80 bg-yellow-500 py-4 text-base font-extrabold text-slate-950 transition hover:bg-yellow-400"
+                className="flex-1 rounded-2xl border-2 border-amber-400 bg-amber-500 py-4 text-base font-extrabold text-slate-950 transition hover:bg-amber-400 shadow-sm"
               >
                 ⭐ Rate Your Meal
               </button>
@@ -1136,7 +1079,7 @@ export default function CustomerOrdering() {
                 setSearch("");
                 setSelectedCategory("All Items");
               }}
-              className="mt-4 inline-block text-sm font-bold text-amber-300 underline underline-offset-4 hover:text-white"
+              className="mt-4 inline-block text-sm font-bold text-amber-700 underline underline-offset-4 hover:text-amber-800"
             >
               ← Place Another Order
             </button>

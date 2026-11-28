@@ -333,94 +333,101 @@ useEffect(() => {
   }
 
   return (
-    <div className="min-h-full space-y-6">
-      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-        <div>
-          <p className="text-sm font-medium text-indigo-600">
-            RESTAURANT OPERATIONS
-          </p>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900">
-            Kitchen Display
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Live orders from POS ·{" "}
-            {wsConnected ? "Real-time connection active" : "Connecting to real-time updates..."}
-          </p>
-        </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <label className="text-sm font-semibold text-slate-700">
-            Restaurant
-            <select
-              aria-label="Select restaurant"
-              value={restaurantId ?? ""}
-              disabled={restaurants.length === 0}
-              onChange={(event) => {
-                const selectedId = Number(event.target.value);
-                requestId.current += 1;
-                setOrders([]);
-                setLoading(true);
-                setError("");
-                setWsConnected(false);
-                storeSelectedRestaurantId(selectedId);
-                setRestaurantId(selectedId);
-              }}
-              className="mt-1 block min-w-52 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700"
+    <div className="min-h-full space-y-8">
+      {/* Canteen Kitchen Header */}
+      <div className="relative overflow-hidden rounded-3xl border-2 border-amber-300 bg-white p-6 shadow-xl sm:p-8">
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="h-3 w-3 rounded-full bg-emerald-500 animate-pulse" />
+              <p className="text-xs font-black uppercase tracking-widest text-amber-700">
+                RV College of Engineering • Kitchen Order Display (KDS)
+              </p>
+            </div>
+            <h1 className="mt-2 text-3xl font-black text-slate-950 sm:text-4xl">
+              Live Kitchen Orders
+            </h1>
+            <p className="mt-1 text-sm font-medium text-slate-600">
+              Real-time kitchen order queue ·{" "}
+              <span className="font-bold text-amber-700">
+                {wsConnected ? "● Real-time Live Connection Active" : "Connecting to order socket..."}
+              </span>
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              Kitchen Outlet
+              <select
+                aria-label="Select restaurant"
+                value={restaurantId ?? ""}
+                disabled={restaurants.length === 0}
+                onChange={(event) => {
+                  const selectedId = Number(event.target.value);
+                  requestId.current += 1;
+                  setOrders([]);
+                  setLoading(true);
+                  setError("");
+                  setWsConnected(false);
+                  storeSelectedRestaurantId(selectedId);
+                  setRestaurantId(selectedId);
+                }}
+                className="mt-1 block min-w-56 rounded-2xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-amber-500 shadow-sm"
+              >
+                {restaurants.map((restaurant) => (
+                  <option key={restaurant.id} value={restaurant.id}>{restaurant.name}</option>
+                ))}
+              </select>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => void fetchOrders(true)}
+              disabled={!restaurantId || loading}
+              className="rounded-2xl border-2 border-white/20 bg-slate-800 px-5 py-3.5 text-sm font-black text-white hover:bg-slate-700 disabled:opacity-50"
             >
-              {restaurants.map((restaurant) => (
-                <option key={restaurant.id} value={restaurant.id}>{restaurant.name}</option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            onClick={() => void fetchOrders(true)}
-            disabled={!restaurantId || loading}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            {loading ? "Loading..." : "Refresh Orders"}
-          </button>
+              {loading ? "Loading..." : "🔄 Refresh"}
+            </button>
+          </div>
         </div>
       </div>
 
       {error && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-rose-500 bg-rose-950/80 p-5 text-sm font-bold text-rose-300 shadow-xl backdrop-blur-xl"
         >
           <span>{error}</span>
           <button
             type="button"
             onClick={() => void fetchOrders(true)}
-            className="font-semibold underline"
+            className="font-black underline"
           >
             Retry
           </button>
         </div>
       )}
-      {!loading && restaurants.length === 0 && !error && (
-        <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-600">
-          No active restaurant access is available for this account.
-        </p>
-      )}
 
+      {/* 10-Foot Distance Metric Badges */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
         {(
           [
-            ["New Orders", counts.New, "border-blue-200 bg-blue-50 text-blue-700"],
-            ["Confirmed", counts.Confirmed, "border-indigo-200 bg-indigo-50 text-indigo-700"],
-            ["Preparing", counts.Preparing, "border-amber-200 bg-amber-50 text-amber-700"],
-            ["Ready to Serve", counts.Ready, "border-emerald-200 bg-emerald-50 text-emerald-700"],
-            ["Completed", counts.Completed, "border-slate-200 bg-white text-slate-700"],
+            ["New Orders", counts.New, "border-sky-300 bg-sky-50 text-sky-800", "text-sky-700"],
+            ["Confirmed", counts.Confirmed, "border-indigo-300 bg-indigo-50 text-indigo-800", "text-indigo-700"],
+            ["Preparing Now", counts.Preparing, "border-amber-300 bg-amber-50 text-amber-900", "text-amber-700"],
+            ["Ready to Serve", counts.Ready, "border-emerald-300 bg-emerald-50 text-emerald-900", "text-emerald-700"],
+            ["Completed Today", counts.Completed, "border-slate-200 bg-slate-50 text-slate-700", "text-slate-800"],
           ] as const
-        ).map(([label, count, style]) => (
-          <div key={label} className={`rounded-2xl border p-5 shadow-sm ${style}`}>
-            <p className="text-sm font-medium">{label}</p>
-            <p className="mt-3 text-3xl font-bold">{count}</p>
+        ).map(([label, count, style, numStyle]) => (
+          <div key={label} className={`rounded-3xl border-2 p-6 shadow-sm ${style}`}>
+            <p className="text-xs font-black uppercase tracking-wider">{label}</p>
+            <p className={`mt-2 text-4xl sm:text-5xl font-black ${numStyle}`}>{count}</p>
           </div>
         ))}
       </div>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      {/* Filter and Search Bar */}
+      <section className="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap gap-2">
             {(
@@ -430,10 +437,10 @@ useEffect(() => {
                 key={item}
                 type="button"
                 onClick={() => setFilter(item)}
-                className={`rounded-xl px-4 py-2.5 text-sm font-medium transition ${
+                className={`rounded-2xl px-5 py-3 text-sm font-black transition ${
                   filter === item
-                    ? "bg-indigo-600 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    ? "bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md"
+                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
                 }`}
               >
                 {item}
@@ -442,12 +449,12 @@ useEffect(() => {
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <label className="flex items-center gap-2 text-sm text-slate-600">
+            <label className="flex items-center gap-2 text-sm font-bold text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
                 checked={showCompleted}
                 onChange={(event) => setShowCompleted(event.target.checked)}
-                className="h-4 w-4 accent-indigo-600"
+                className="h-5 w-5 rounded accent-amber-500"
               />
               Show completed
             </label>
@@ -456,28 +463,28 @@ useEffect(() => {
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search order or item..."
+              placeholder="Search token # or dish..."
               aria-label="Search kitchen orders"
-              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-indigo-500 sm:w-64"
+              className="w-full rounded-2xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-amber-500 sm:w-72"
             />
           </div>
         </div>
       </section>
 
       {loading ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-slate-500">
-          Loading orders from POS...
+        <div className="rounded-3xl border-2 border-slate-200 bg-white p-16 text-center text-xl font-bold text-slate-500 shadow-sm">
+          Loading orders from POS queue...
         </div>
       ) : visibleOrders.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <div className="text-3xl">🍽️</div>
-          <h2 className="mt-3 font-semibold text-slate-800">No orders found</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Create an order in POS or try a different filter.
+        <div className="rounded-3xl border-2 border-dashed border-slate-300 bg-white p-16 text-center shadow-sm">
+          <div className="text-5xl">🍳</div>
+          <h2 className="mt-4 text-2xl font-black text-slate-900">No Kitchen Tickets Pending</h2>
+          <p className="mt-2 text-sm text-slate-500">
+            Orders created at the touch kiosk or POS will appear here automatically.
           </p>
         </div>
       ) : (
-        <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
           {visibleOrders.map((order) => {
             const elapsedMinutes = Math.max(
               0,
@@ -500,77 +507,78 @@ useEffect(() => {
             return (
               <article
                 key={order.id}
-                className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${
+                className={`overflow-hidden rounded-3xl border-2 bg-white shadow-md transition duration-200 ${
                   urgency === "urgent"
-                    ? "border-rose-300"
+                    ? "border-rose-400 shadow-rose-100"
                     : urgency === "warning"
-                      ? "border-amber-300"
+                      ? "border-amber-400 shadow-amber-100"
                       : "border-slate-200"
                 }`}
               >
-                <div className="flex items-start justify-between gap-3 border-b border-slate-100 p-5">
+                {/* 10-Foot Token Card Header */}
+                <div className="flex items-start justify-between gap-4 border-b border-slate-200 p-6 bg-slate-50/50">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Order number
+                    <p className="text-xs font-black uppercase tracking-widest text-slate-500">
+                      TOKEN NUMBER
                     </p>
-                    <p className="mt-1 break-all font-mono text-lg font-bold text-slate-900">
-                      {order.orderNumber}
+                    <p className="mt-1 break-all font-mono text-3xl sm:text-4xl font-black text-amber-700">
+                      #{order.orderNumber}
                     </p>
-                    <p className="mt-1 text-sm text-slate-500">
+                    <p className="mt-1 text-sm font-bold text-slate-700">
                       {order.customer}
                     </p>
                   </div>
 
-                  <span
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${statusStyles[order.status]}`}
-                  >
-                    {statusLabels[order.status]}
-                  </span>
-                </div>
-
-                <div className="space-y-4 p-5">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 font-medium text-slate-600">
-                      {order.orderType}
-                    </span>
+                  <div className="flex flex-col items-end gap-2">
                     <span
-                      className={`rounded-lg px-2.5 py-1.5 font-medium ${
+                      className={`shrink-0 rounded-2xl px-4 py-2 text-xs font-black uppercase tracking-wider shadow-sm ${statusStyles[order.status]}`}
+                    >
+                      {statusLabels[order.status]}
+                    </span>
+
+                    <span
+                      className={`rounded-xl px-3 py-1 text-xs font-black ${
                         urgency === "urgent"
-                          ? "bg-rose-50 text-rose-700"
+                          ? "bg-rose-100 border border-rose-300 text-rose-800 animate-pulse"
                           : urgency === "warning"
-                            ? "bg-amber-50 text-amber-700"
-                            : "bg-slate-100 text-slate-600"
+                            ? "bg-amber-100 border border-amber-300 text-amber-800"
+                            : "bg-slate-100 text-slate-700"
                       }`}
                     >
-                      {elapsedMinutes} min ago
-                      {urgency === "urgent"
-                        ? " · Urgent"
-                        : urgency === "warning"
-                          ? " · Warning"
-                          : ""}
+                      ⏱ {elapsedMinutes}m ago
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-5 p-6">
+                  {/* Dining Type Chip */}
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-xl border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-black uppercase tracking-wider text-amber-800">
+                      {order.orderType}
                     </span>
                   </div>
 
+                  {/* 10-Foot High Visibility Items List */}
                   <div>
-                    <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                      Order Items
+                    <p className="mb-3 text-xs font-black uppercase tracking-widest text-slate-500">
+                      Kitchen Items ({order.items.reduce((acc, i) => acc + i.quantity, 0)})
                     </p>
 
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                       {order.items.map((item, index) => (
                         <div
                           key={`${item.name}-${index}`}
-                          className="flex items-start gap-3"
+                          className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 shadow-sm"
                         >
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-sm font-bold text-indigo-700">
-                            {item.quantity}
+                          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-xl font-black text-white shadow-sm">
+                            {item.quantity}x
                           </span>
-                          <div>
-                            <p className="text-sm font-medium text-slate-800">
+                          <div className="min-w-0">
+                            <p className="text-lg font-black text-slate-900 leading-snug">
                               {item.name}
                             </p>
                             {item.note && (
-                              <p className="mt-1 text-xs text-amber-700">
+                              <p className="mt-1 text-xs font-bold text-amber-800">
                                 Note: {item.note}
                               </p>
                             )}
@@ -580,33 +588,27 @@ useEffect(() => {
                     </div>
                   </div>
 
-                  {order.status === "COMPLETED" ||
-                  order.status === "CANCELLED" ? (
-                    <div className="rounded-xl bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-500">
-                      {statusLabels[order.status]}
+                  {/* Action Button: 10-Foot Giant Button */}
+                  {order.status === "COMPLETED" || order.status === "CANCELLED" ? (
+                    <div className="rounded-2xl border border-slate-200 bg-slate-100 px-4 py-4 text-center text-sm font-black text-slate-500">
+                      ✓ Order {statusLabels[order.status]}
                     </div>
                   ) : (
                     <button
                       type="button"
                       disabled={!actionLabel || updatingIds.includes(order.id)}
                       onClick={() => void advanceOrder(order)}
-                      className={`w-full rounded-xl px-4 py-3 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                        order.status === "PENDING" ||
-                        order.status === "CONFIRMED"
-                          ? "bg-indigo-600 hover:bg-indigo-700"
+                      className={`w-full rounded-2xl py-4 text-lg font-black transition active:scale-95 shadow-xl disabled:cursor-not-allowed disabled:opacity-50 ${
+                        order.status === "PENDING" || order.status === "CONFIRMED"
+                          ? "bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-amber-500/30 hover:brightness-110"
                           : order.status === "PREPARING"
-                            ? "bg-emerald-600 hover:bg-emerald-700"
-                            : "bg-slate-800 hover:bg-slate-900"
+                            ? "bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-emerald-500/30 hover:brightness-110"
+                            : "bg-slate-800 text-white hover:bg-slate-700"
                       }`}
                     >
                       {updatingIds.includes(order.id)
                         ? "Updating..."
-                        : actionLabel}
-                      {!updatingIds.includes(order.id) && (
-                        <span className="ml-2" aria-hidden="true">
-                          →
-                        </span>
-                      )}
+                        : `${actionLabel} →`}
                     </button>
                   )}
                 </div>

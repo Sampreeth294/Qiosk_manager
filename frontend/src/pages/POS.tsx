@@ -723,34 +723,34 @@ export default function POS() {
                     key={product.id}
                     type="button"
                     onClick={() => addItem(product)}
-                    className="rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-indigo-300 hover:shadow-md"
+                    className="group flex flex-col justify-between rounded-3xl border-2 border-slate-200 bg-white p-4 text-left shadow-md transition-all duration-200 hover:-translate-y-1 hover:border-amber-400 hover:shadow-xl"
                   >
-                    {product.imageUrl ? (
-                      <img
-                        src={product.imageUrl}
-                        alt={product.name}
-                        className="h-24 w-full rounded-xl object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-24 items-center justify-center rounded-xl bg-orange-50 text-4xl">
-                        🍽️
+                    <div>
+                      <div className="relative h-32 w-full overflow-hidden rounded-2xl bg-slate-100 border border-slate-200">
+                        <img
+                          src={product.imageUrl || "/images/canteen_blurred.jpg"}
+                          alt={product.name}
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src = "/images/canteen_blurred.jpg";
+                          }}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                        <div className="absolute top-2 left-2 rounded-lg bg-amber-500/90 px-2.5 py-1 text-[11px] font-black uppercase text-slate-950 shadow-sm backdrop-blur-sm">
+                          {product.category}
+                        </div>
                       </div>
-                    )}
 
-                    <p className="mt-4 text-xs font-medium text-indigo-600">
-                      {product.category}
-                    </p>
+                      <h2 className="mt-3 text-base font-black text-slate-950 line-clamp-1">
+                        {product.name}
+                      </h2>
+                    </div>
 
-                    <h2 className="mt-1 font-semibold text-slate-900">
-                      {product.name}
-                    </h2>
-
-                    <div className="mt-3 flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-900">
+                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                      <span className="text-2xl font-black text-amber-600">
                         {money(product.price)}
                       </span>
 
-                      <span className="rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700">
+                      <span className="rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 py-1.5 text-xs font-black text-slate-950 shadow-md transition group-hover:scale-105">
                         + Add
                       </span>
                     </div>
@@ -758,7 +758,7 @@ export default function POS() {
                 ))}
 
                 {filteredProducts.length === 0 && (
-                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-sm text-slate-500 sm:col-span-2 lg:col-span-3">
+                  <div className="rounded-3xl border-2 border-dashed border-slate-300 bg-white p-12 text-center text-sm font-bold text-slate-500 sm:col-span-2 lg:col-span-3">
                     No menu items found for this restaurant. Check that it has
                     active categories and active menu items.
                   </div>
@@ -919,15 +919,15 @@ export default function POS() {
                 </div>
 
                 {/* Order totals */}
-                <div className="space-y-3 border-t border-slate-100 pt-4">
-                  <div className="flex justify-between text-sm text-slate-600">
+                <div className="space-y-3 border-t border-white/10 pt-4">
+                  <div className="flex justify-between text-sm font-bold text-slate-300">
                     <span>Subtotal</span>
                     <span>{money(subtotal)}</span>
                   </div>
 
-                  <div className="flex justify-between border-t border-slate-100 pt-4 text-lg font-bold text-slate-900">
-                    <span>Total</span>
-                    <span>{money(total)}</span>
+                  <div className="flex justify-between border-t border-white/10 pt-4 text-xl font-bold text-slate-100">
+                    <span>Total Amount</span>
+                    <span className="kiosk-glow-emerald text-3xl font-black text-emerald-400">{money(total)}</span>
                   </div>
                 </div>
 
@@ -940,9 +940,9 @@ export default function POS() {
                     cart.length === 0 ||
                     !restaurantId
                   }
-                  className="w-full rounded-xl bg-indigo-600 px-4 py-4 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="w-full rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-500 py-4 text-xl font-black text-slate-950 shadow-2xl shadow-emerald-500/30 transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {saving ? "Creating Order..." : "Create Order"}
+                  {saving ? "Creating Order..." : "✅ Create Order & Print Token"}
                 </button>
 
                 <p className="text-center text-xs leading-5 text-slate-500">

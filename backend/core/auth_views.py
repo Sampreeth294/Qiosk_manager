@@ -3,6 +3,7 @@ from json import JSONDecodeError
 
 from django.contrib.auth import authenticate, login, logout
 from django.http import JsonResponse
+from django.middleware.csrf import get_token
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
@@ -85,9 +86,13 @@ def logout_view(request):
 @ensure_csrf_cookie
 def current_user_view(request):
     if not request.user.is_authenticated:
-        return JsonResponse(
+        response = JsonResponse(
             {"detail": "Authentication is required."},
             status=401,
         )
+        response["X-CSRFToken"] = get_token(request)
+        return response
 
-    return JsonResponse({"user": _user_profile(request.user)})
+    response = JsonResponse({"user": _user_profile(request.user)})
+    response["X-CSRFToken"] = get_token(request)
+    return response

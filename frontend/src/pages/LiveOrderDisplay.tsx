@@ -179,108 +179,141 @@ export default function LiveOrderDisplay() {
     READY: "✅ Ready for Pickup",
   };
   const statusColors: Record<DisplayOrder["status"], string> = {
-    CONFIRMED: "border-2 border-indigo-400/70 bg-slate-900/90 shadow-lg text-indigo-300",
-    PREPARING: "border-2 border-amber-400 bg-amber-950/80 shadow-[0_0_30px_rgba(251,191,36,0.3)] text-amber-300",
-    READY: "border-4 border-emerald-400 bg-emerald-950/95 shadow-[0_0_40px_rgba(52,211,153,0.5)] text-emerald-300 kiosk-token-glow",
+    CONFIRMED: "border-2 border-blue-300 bg-blue-50/90 shadow-md text-blue-950",
+    PREPARING: "border-2 border-amber-400 bg-amber-50/90 shadow-lg text-amber-950",
+    READY: "border-4 border-emerald-500 bg-emerald-50/95 shadow-2xl text-emerald-950 ring-4 ring-emerald-400/30",
   };
 
   return (
-    <main className="min-h-screen bg-canteen-order p-4 text-white sm:p-8 backdrop-blur-xl">
-      <header className="flex flex-col justify-between gap-5 border-b border-amber-500/20 bg-slate-950/80 p-6 rounded-3xl shadow-2xl backdrop-blur-xl sm:flex-row sm:items-end">
-        <div>
-          <div className="flex items-center gap-3">
+    <main className="min-h-screen bg-canteen-order p-4 text-slate-900 sm:p-8">
+      <header className="flex flex-col justify-between gap-6 border-2 border-amber-300 bg-white/98 p-6 sm:p-8 rounded-3xl shadow-2xl backdrop-blur-xl xl:flex-row xl:items-center">
+        <div className="flex-1">
+          <div className="flex items-start gap-4">
             <Link
               to="/order"
-              className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400 text-slate-950 font-black text-xl hover:scale-105 transition"
+              className="mt-1 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-slate-950 font-black text-2xl hover:scale-105 transition shadow-lg flex-shrink-0"
               title="Return to Order Screen"
             >
               ←
             </Link>
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.25em] text-amber-300">
-                RV College of Engineering Canteen • Pickup Counter
-              </p>
-              <h1 className="mt-1 text-3xl font-black sm:text-5xl text-white">
-                {restaurantName || "Live Order Token Display"}
+              {/* College & Counter Banner Badges */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-1.5 text-sm sm:text-base font-black uppercase tracking-wider text-slate-950 shadow-md">
+                  RVCE CANTEEN
+                </span>
+                <span className="rounded-xl bg-amber-100 border-2 border-amber-300 px-3.5 py-1 text-sm sm:text-base font-black text-amber-950">
+                  🔔 PICKUP COUNTER
+                </span>
+                <span className="text-xs sm:text-sm font-extrabold text-amber-800" aria-live="polite">
+                  ● {connectionLabel[connection]}
+                </span>
+              </div>
+
+              {/* HUGE, COMMANDING COLLEGE PICKUP COUNTER TITLE */}
+              <h1 className="mt-3 text-3xl sm:text-5xl lg:text-6xl font-black text-slate-950 tracking-tight leading-tight">
+                RV College of Engineering <span className="bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 bg-clip-text text-transparent">Pickup Counter</span>
               </h1>
+
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-lg sm:text-xl font-bold text-slate-600">
+                <span>Live Order Tokens for:</span>
+                <span className="rounded-lg bg-amber-50 border border-amber-300 px-3 py-0.5 font-black text-amber-900">
+                  {restaurantName || "All Outlets"}
+                </span>
+              </div>
+
+              <p className="mt-2 text-sm sm:text-base font-semibold text-slate-600">
+                Watch your token number below. When it appears in{" "}
+                <span className="rounded-lg bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 font-black text-emerald-900">
+                  Ready for Pickup
+                </span>
+                , collect it at the counter.
+              </p>
             </div>
           </div>
-          <p className="mt-2 text-slate-300 text-base">
-            Watch your counter token number below. When it appears in <strong>Ready for Pickup</strong>, collect it at the counter.
-          </p>
-          <p className="mt-2 text-sm font-bold text-amber-300" aria-live="polite">
-            ● {connectionLabel[connection]}
-          </p>
         </div>
-        <div className="flex flex-col gap-3 sm:items-end">
-          <label className="text-xs font-semibold uppercase tracking-wide text-slate-400" htmlFor="display-restaurant">
-            Canteen Outlet
-          </label>
-          <select
-            id="display-restaurant"
-            className="min-w-60 rounded-xl border border-amber-400/40 bg-slate-900 px-4 py-3 text-white font-bold outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/30"
-            value={restaurantId ?? ""}
-            onChange={(event) => {
-              setLoading(true);
-              setRestaurantId(Number(event.target.value));
-            }}
-            disabled={!restaurants.length}
-          >
-            {restaurants.map((restaurant) => (
-              <option value={restaurant.id} key={restaurant.id}>
-                {restaurant.name}
-              </option>
-            ))}
-          </select>
-          <p className="text-3xl font-mono font-black tabular-nums text-amber-400">
-            {now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-          </p>
+
+        <div className="flex flex-wrap items-center gap-4 xl:flex-col xl:items-end">
+          <div className="flex items-center gap-3">
+            <label className="text-xs font-black uppercase tracking-wider text-slate-600" htmlFor="display-restaurant">
+              Outlet:
+            </label>
+            <select
+              id="display-restaurant"
+              className="min-w-60 rounded-2xl border-2 border-slate-300 bg-white px-4 py-3 text-slate-900 font-bold outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-400/30 shadow-sm text-base"
+              value={restaurantId ?? ""}
+              onChange={(event) => {
+                setLoading(true);
+                setRestaurantId(Number(event.target.value));
+              }}
+              disabled={!restaurants.length}
+            >
+              {restaurants.map((restaurant) => (
+                <option value={restaurant.id} key={restaurant.id}>
+                  {restaurant.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-black uppercase text-amber-800">Live Clock:</span>
+            <p className="text-3xl sm:text-4xl font-mono font-black tabular-nums text-amber-600 bg-amber-50 px-5 py-2 rounded-2xl border-2 border-amber-300 shadow-md">
+              {now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+            </p>
+          </div>
         </div>
       </header>
 
       {error && (
-        <div role="alert" className="mt-5 rounded-xl border border-rose-800 bg-rose-950 px-4 py-3 text-sm text-rose-100">
+        <div role="alert" className="mt-5 rounded-2xl border-2 border-rose-200 bg-rose-50 px-5 py-4 text-sm font-bold text-rose-800 shadow-md">
           {error}
         </div>
       )}
 
       {!restaurants.length && !loading && (
-        <p className="mt-10 rounded-xl border border-slate-800 p-8 text-center text-slate-300">
+        <p className="mt-10 rounded-2xl border-2 border-slate-200 bg-white/95 p-8 text-center text-slate-600 font-bold shadow-md">
           No active restaurants are available for public order display.
         </p>
       )}
 
       {loading ? (
-        <p className="py-16 text-center text-xl text-slate-300">Loading live order status…</p>
+        <p className="py-16 text-center text-xl font-bold text-slate-600">Loading live order status…</p>
       ) : (
-        <div className="mt-8 grid gap-5 lg:grid-cols-3">
+        <div className="mt-8 grid gap-6 lg:grid-cols-3">
           {publicStatuses.map((status) => {
             const statusOrders = byStatus(status);
+            const statusBadgeStyles = {
+              CONFIRMED: "bg-blue-100 text-blue-900 border-b border-blue-200",
+              PREPARING: "bg-amber-100 text-amber-900 border-b border-amber-200",
+              READY: "bg-emerald-100 text-emerald-950 border-b border-emerald-300",
+            }[status];
+
             return (
-              <section key={status} className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-sm">
-                <header className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+              <section key={status} className="overflow-hidden rounded-3xl border-2 border-slate-200 bg-white/95 shadow-xl">
+                <header className={`flex items-center justify-between px-6 py-4 ${statusBadgeStyles}`}>
                   <h2 className="text-xl font-extrabold sm:text-2xl">{statusLabels[status]}</h2>
-                  <span className="rounded-lg bg-white px-3 py-1 text-lg font-black text-slate-900">
+                  <span className="rounded-xl bg-white px-3.5 py-1 text-lg font-black text-slate-900 shadow-sm border border-slate-200">
                     {statusOrders.length}
                   </span>
                 </header>
-                <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-1">
+                <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-1">
                   {statusOrders.map((order) => (
                     <article
                       key={order.public_number}
-                      className={`rounded-xl border p-5 text-center ${statusColors[status]}`}
+                      className={`rounded-2xl border p-5 text-center transition-all ${statusColors[status]}`}
                     >
-                      <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-300">
-                        Order number
+                      <p className="text-xs font-black uppercase tracking-[0.2em] text-slate-500">
+                        Order Token
                       </p>
-                      <p className="mt-1 text-5xl font-black tracking-wider">
+                      <p className="mt-1 text-5xl sm:text-6xl font-black tracking-wider text-slate-950">
                         #{order.public_number}
                       </p>
                     </article>
                   ))}
                   {statusOrders.length === 0 && (
-                    <p className="py-8 text-center text-slate-400">
-                      No orders in this status.
+                    <p className="py-10 text-center font-semibold text-slate-400">
+                      No orders in this status right now.
                     </p>
                   )}
                 </div>
@@ -289,8 +322,8 @@ export default function LiveOrderDisplay() {
           })}
         </div>
       )}
-      <footer className="mt-8 border-t border-slate-800 pt-4 text-center text-xs text-slate-500">
-        This public screen displays order numbers and status only.
+      <footer className="mt-8 border-t border-slate-200 pt-4 text-center text-xs font-semibold text-slate-500">
+        RV College of Engineering Canteen • Live token status board refreshes in real-time.
       </footer>
     </main>
   );

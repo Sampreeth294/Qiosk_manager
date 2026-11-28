@@ -206,22 +206,24 @@ export default function Restaurants() {
   ).length;
 
   return (
-    <main className="min-h-screen bg-gray-50 p-4 text-gray-800 sm:p-8">
-      <div className="mx-auto max-w-7xl space-y-8">
-        {/* Page heading */}
-        <header>
-          <p className="text-sm font-semibold uppercase tracking-wider text-indigo-600">
-            Kiosk Manager
+    <div className="space-y-8">
+      {/* Page heading */}
+      <header className="relative overflow-hidden rounded-3xl border-2 border-amber-300 bg-white p-6 shadow-xl sm:p-8">
+        <div className="flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-full bg-amber-500 animate-pulse" />
+          <p className="text-xs font-black uppercase tracking-widest text-amber-700">
+            RV College of Engineering • Campus Food Court
           </p>
+        </div>
 
-          <h1 className="mt-2 text-3xl font-bold">
-            Restaurant Management
-          </h1>
+        <h1 className="mt-2 text-3xl font-black text-slate-950 sm:text-4xl">
+          Canteen Outlet Management
+        </h1>
 
-          <p className="mt-2 text-gray-500">
-            Manage restaurant details and availability.
-          </p>
-        </header>
+        <p className="mt-1 text-sm font-medium text-slate-600">
+          Manage campus canteen outlets, operational hours, and active statuses.
+        </p>
+      </header>
 
         {/* Feedback messages */}
         {error && (
@@ -481,6 +483,5 @@ export default function Restaurants() {
           )}
         </section>
       </div>
-    </main>
-  );
-}
+    );
+  }

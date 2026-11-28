@@ -345,30 +345,20 @@ function AdminLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="admin-workspace min-h-screen text-slate-900">
       {/* Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-white/10 bg-slate-950 text-white">
-        <div className="border-b border-white/10 px-6 py-6">
+      <aside className="fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-slate-200 bg-white/95 backdrop-blur-2xl text-slate-900 shadow-xl">
+        <div className="border-b border-slate-100 px-6 py-6 bg-slate-50/60">
           <div className="flex items-center gap-3">
-<<<<<<< HEAD
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-600 text-xl font-bold">
-              K
-            </div>
-
-            <div>
-              <h1 className="text-lg font-bold tracking-tight">
-                Kiosk Manager
-=======
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-tr from-amber-500 to-orange-500 text-xl font-black text-slate-950 shadow-lg shadow-amber-500/25">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-tr from-amber-500 to-orange-500 text-xl font-black text-white shadow-lg shadow-amber-500/25">
               Q
             </div>
 
             <div>
-              <h1 className="text-lg font-black tracking-tight text-white">
+              <h1 className="text-lg font-black tracking-tight text-slate-900">
                 RVCE Canteen
->>>>>>> 89d3e54 (Save my local changes)
               </h1>
-              <p className="text-xs font-semibold text-amber-400">
+              <p className="text-xs font-bold text-amber-600">
                 Operations Manager
               </p>
             </div>
@@ -378,7 +368,7 @@ function AdminLayout() {
         <nav className="flex-1 space-y-7 overflow-y-auto px-4 py-6">
           {["OVERVIEW", "MANAGEMENT", "FINANCE", "MARKETING", "SYSTEM"].map((group) => (
             <div key={group}>
-              <p className="mb-3 px-3 text-[10px] font-bold tracking-[0.18em] text-slate-400">
+              <p className="mb-3 px-3 text-[10px] font-extrabold tracking-[0.18em] text-slate-500 uppercase">
                 {group}
               </p>
 
@@ -394,8 +384,8 @@ function AdminLayout() {
                         onClick={() => navigate(item.path)}
                         className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition ${
                           isActive
-                            ? "bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black shadow-lg shadow-amber-500/25"
-                            : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                            ? "bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black shadow-lg shadow-amber-500/25"
+                            : "text-slate-700 hover:bg-amber-50 hover:text-amber-900 font-bold"
                         }`}
                       >
                         <span className="flex h-6 w-6 items-center justify-center text-lg">
@@ -405,7 +395,7 @@ function AdminLayout() {
                         <span>{item.name}</span>
 
                         {isActive && (
-                          <span className="ml-auto h-2 w-2 rounded-full bg-slate-950" />
+                          <span className="ml-auto h-2 w-2 rounded-full bg-white" />
                         )}
                       </button>
                     );
@@ -415,18 +405,18 @@ function AdminLayout() {
           ))}
         </nav>
 
-        <div className="border-t border-white/10 p-4">
-          <div className="rounded-xl border border-white/10 bg-slate-900 p-3">
+        <div className="border-t border-slate-200 p-4 bg-slate-50/60">
+          <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-500/20 text-sm font-bold text-amber-400 border border-amber-500/30">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-sm font-bold text-amber-900 border border-amber-300">
                 {user?.username.slice(0, 1).toUpperCase() ?? "A"}
               </div>
 
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-white">
+                <p className="truncate text-sm font-bold text-slate-900">
                   {user?.username ?? "Staff Session"}
                 </p>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 text-xs text-slate-500 font-medium">
                   RVCE Canteen Staff
                 </p>
               </div>
@@ -435,12 +425,12 @@ function AdminLayout() {
               type="button"
               onClick={() => void handleLogout()}
               disabled={loggingOut}
-              className="mt-3 w-full rounded-lg border border-white/15 bg-slate-800 px-3 py-2 text-left text-xs font-bold text-slate-300 hover:bg-slate-700 hover:text-white disabled:opacity-50"
+              className="mt-3 w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-left text-xs font-bold text-slate-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 disabled:opacity-50 transition"
             >
               {loggingOut ? "Signing out..." : "Sign out"}
             </button>
             {logoutError && (
-              <p role="alert" className="mt-2 text-xs text-rose-300">
+              <p role="alert" className="mt-2 text-xs text-rose-600 font-bold">
                 {logoutError}
               </p>
             )}
@@ -450,29 +440,20 @@ function AdminLayout() {
 
       {/* Main content */}
       <main className="min-h-screen min-w-0 pl-64">
-        <header className="sticky top-0 z-20 border-b border-white/10 bg-slate-900/90 px-8 py-5 backdrop-blur-xl">
+        <header className="sticky top-0 z-20 border-b-2 border-amber-200/80 bg-white/98 px-8 py-5 backdrop-blur-xl shadow-md">
           <div className="flex items-center justify-between gap-4">
             <div>
-<<<<<<< HEAD
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <span>Kiosk Manager</span>
-                <span>/</span>
-                <span className="font-medium text-violet-600">
-                  {activePage}
-                </span>
-=======
-              <div className="flex items-center gap-2 text-xs font-bold text-amber-400">
+              <div className="flex items-center gap-2 text-xs font-black text-amber-700">
                 <span>RV College of Engineering Canteen</span>
-                <span className="text-slate-500">/</span>
-                <span className="text-slate-300">{activePage}</span>
->>>>>>> 89d3e54 (Save my local changes)
+                <span className="text-slate-400">/</span>
+                <span className="text-slate-600">{activePage}</span>
               </div>
 
-              <h2 className="mt-1 text-2xl font-black tracking-tight text-white">
+              <h2 className="mt-1 text-2xl font-black tracking-tight text-slate-950">
                 {activePage}
               </h2>
 
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-600 font-bold">
                 {pageDescriptions[activePage]}
               </p>
             </div>
@@ -480,7 +461,7 @@ function AdminLayout() {
             <div className="flex items-center gap-3">
               <Link
                 to="/menu-voting"
-                className="hidden sm:flex items-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-950/60 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-900/70 transition"
+                className="hidden sm:flex items-center gap-2 rounded-xl border-2 border-emerald-400 bg-emerald-50 px-3.5 py-2 text-xs font-black text-emerald-950 hover:bg-emerald-100 transition shadow-sm"
               >
                 <span>🗳️ Tomorrow's Poll</span>
               </Link>
@@ -488,7 +469,7 @@ function AdminLayout() {
                 to="/order"
                 target="_blank"
                 rel="noreferrer"
-                className="hidden sm:flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-950/60 px-3.5 py-2 text-xs font-bold text-amber-300 hover:bg-amber-900/70 transition"
+                className="hidden sm:flex items-center gap-2 rounded-xl border-2 border-amber-400 bg-amber-50 px-3.5 py-2 text-xs font-black text-amber-950 hover:bg-amber-100 transition shadow-sm"
               >
                 <span>🍽️ Customer Kiosk ↗</span>
               </Link>
@@ -496,7 +477,7 @@ function AdminLayout() {
                 to="/live-display"
                 target="_blank"
                 rel="noreferrer"
-                className="hidden sm:flex items-center gap-2 rounded-xl border border-sky-400/50 bg-sky-950/60 px-3.5 py-2 text-xs font-bold text-sky-300 hover:bg-sky-900/70 transition"
+                className="hidden sm:flex items-center gap-2 rounded-xl border-2 border-sky-400 bg-sky-50 px-3.5 py-2 text-xs font-black text-sky-950 hover:bg-sky-100 transition shadow-sm"
               >
                 <span>📟 Live Display ↗</span>
               </Link>
@@ -508,13 +489,8 @@ function AdminLayout() {
           {renderPage()}
         </div>
 
-<<<<<<< HEAD
-        <footer className="px-8 pb-6 text-center text-xs text-slate-400">
-          Kiosk Manager · Restaurant Management System
-=======
-        <footer className="px-8 pb-6 text-center text-xs text-slate-500">
+        <footer className="px-8 pb-6 text-center text-xs text-slate-500 font-medium">
           RV College of Engineering Canteen Management System • Bengaluru
->>>>>>> 89d3e54 (Save my local changes)
         </footer>
       </main>
     </div>
@@ -806,20 +782,20 @@ function Dashboard({ onNavigate }: DashboardProps) {
   return (
     <div className="space-y-8">
       {/* Welcome Hero Banner with RVCE Canteen branding */}
-      <section className="relative overflow-hidden rounded-3xl border-2 border-amber-500/30 bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/40 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
+      <section className="relative overflow-hidden rounded-3xl border-2 border-amber-300 bg-white p-6 shadow-xl sm:p-8">
         <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
-          <p className="text-xs font-black uppercase tracking-widest text-amber-400">
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+          <p className="text-xs font-black uppercase tracking-widest text-amber-600">
             RV College of Engineering • Campus Food Court Operations
           </p>
         </div>
 
         <div className="mt-3 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <h3 className="text-2xl font-black text-white sm:text-4xl">
+            <h3 className="text-2xl font-black text-slate-900 sm:text-4xl">
               Canteen Management Dashboard
             </h3>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600 font-medium">
               Live orders, kitchen workflow, inventory controls, and student opinions for tomorrow's menu.
             </p>
           </div>
@@ -828,7 +804,7 @@ function Dashboard({ onNavigate }: DashboardProps) {
             <button
               type="button"
               onClick={() => onNavigate("Menu Voting")}
-              className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-3 text-sm font-black text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:brightness-110 active:scale-95"
+              className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-3 text-sm font-black text-white shadow-lg shadow-emerald-600/25 transition hover:brightness-105 active:scale-95"
             >
               <span>🗳️ Tomorrow's Menu Decisions</span>
               <span>→</span>
@@ -836,7 +812,7 @@ function Dashboard({ onNavigate }: DashboardProps) {
             <button
               type="button"
               onClick={() => onNavigate("POS")}
-              className="flex items-center gap-2 rounded-2xl bg-amber-400 px-5 py-3 text-sm font-black text-slate-950 shadow-lg shadow-amber-400/25 transition hover:brightness-110 active:scale-95"
+              className="flex items-center gap-2 rounded-2xl bg-amber-500 px-5 py-3 text-sm font-black text-slate-950 shadow-lg shadow-amber-500/25 transition hover:brightness-105 active:scale-95"
             >
               <span>₹ Open POS Counter</span>
             </button>
@@ -845,21 +821,21 @@ function Dashboard({ onNavigate }: DashboardProps) {
       </section>
 
       {/* Flagship: Tomorrow's Menu Student Opinion Card for Admin */}
-      <section className="rounded-3xl border-2 border-emerald-500/40 bg-gradient-to-r from-slate-900 via-emerald-950/20 to-slate-900 p-6 shadow-2xl backdrop-blur-xl">
+      <section className="rounded-3xl border-2 border-emerald-300 bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 p-6 shadow-md">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-center gap-4">
-            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/20 text-3xl font-black text-emerald-400 border border-emerald-400/40">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-3xl font-black text-emerald-700 border border-emerald-300">
               🗳️
             </span>
             <div>
               <div className="flex items-center gap-2">
-                <span className="rounded-full bg-emerald-400/20 border border-emerald-400/40 px-2.5 py-0.5 text-[10px] font-black uppercase text-emerald-300">
+                <span className="rounded-full bg-emerald-200/80 border border-emerald-300 px-2.5 py-0.5 text-[10px] font-black uppercase text-emerald-900">
                   Student Poll
                 </span>
-                <p className="text-xs font-bold text-slate-400">Main Kiosk Theme</p>
+                <p className="text-xs font-bold text-slate-600">Main Kiosk Theme</p>
               </div>
-              <h4 className="mt-1 text-2xl font-black text-white">Tomorrow's Menu Decisions</h4>
-              <p className="text-xs text-slate-300">
+              <h4 className="mt-1 text-2xl font-black text-slate-900">Tomorrow's Menu Decisions</h4>
+              <p className="text-xs text-slate-600 font-medium">
                 Students are actively voting Like 👍 / Dislike 👎 on candidate dishes for tomorrow.
               </p>
             </div>
@@ -868,7 +844,7 @@ function Dashboard({ onNavigate }: DashboardProps) {
           <button
             type="button"
             onClick={() => onNavigate("Menu Voting")}
-            className="rounded-2xl border-2 border-emerald-400 bg-emerald-500 px-6 py-3.5 text-base font-black text-slate-950 shadow-xl shadow-emerald-500/30 hover:brightness-110 transition active:scale-95"
+            className="rounded-2xl border-2 border-emerald-500 bg-emerald-600 px-6 py-3.5 text-base font-black text-white shadow-lg shadow-emerald-600/25 hover:brightness-105 transition active:scale-95"
           >
             Review Student Votes & Approve Dishes →
           </button>
@@ -878,21 +854,21 @@ function Dashboard({ onNavigate }: DashboardProps) {
       <section>
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h3 className="text-xl font-black text-white">
+            <h3 className="text-xl font-black text-slate-900">
               Today's Live Overview
             </h3>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-slate-600 font-medium">
               Live order status and business metrics for the selected active restaurant.
             </p>
-            <p className="mt-1 text-xs font-bold text-amber-400" aria-live="polite">
+            <p className="mt-1 text-xs font-bold text-amber-700" aria-live="polite">
               ● {dashboardConnection === "live" ? "Live order updates connected" : dashboardConnection === "polling" ? "Live updates polling active" : "Connecting..."}
             </p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <label className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
               Canteen Outlet
               <select
-                className="mt-1 block min-w-56 rounded-xl border border-white/20 bg-slate-900 px-4 py-3 text-sm font-bold text-white outline-none focus:border-amber-400"
+                className="mt-1 block min-w-56 rounded-xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-amber-500"
                 value={restaurantId ?? ""}
                 onChange={(event) => {
                   setDashboardLoading(true);
@@ -912,7 +888,7 @@ function Dashboard({ onNavigate }: DashboardProps) {
               type="button"
               onClick={() => void refreshDashboard()}
               disabled={!restaurantId || dashboardLoading}
-              className="rounded-xl border border-white/20 bg-slate-800 px-4 py-3 text-sm font-bold text-white hover:bg-slate-700 disabled:opacity-60"
+              className="rounded-xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 hover:bg-slate-100 shadow-sm disabled:opacity-60"
             >
               {dashboardLoading ? "Refreshing…" : "Refresh"}
             </button>
@@ -920,17 +896,17 @@ function Dashboard({ onNavigate }: DashboardProps) {
         </div>
 
         {dashboardError && (
-          <p role="alert" className="mb-4 rounded-2xl border border-rose-500 bg-rose-950/80 p-4 text-sm font-bold text-rose-300">
+          <p role="alert" className="mb-4 rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 text-sm font-bold text-rose-800 shadow-sm">
             {dashboardError}
           </p>
         )}
 
         {dashboardLoading ? (
-          <p className="rounded-3xl border border-white/10 bg-slate-900/80 p-12 text-center text-lg font-bold text-slate-400 backdrop-blur">
+          <p className="rounded-3xl border-2 border-slate-200 bg-white p-12 text-center text-lg font-bold text-slate-500 shadow-sm">
             Loading today's dashboard…
           </p>
         ) : restaurants.length === 0 ? (
-          <p className="rounded-3xl border border-dashed border-white/20 bg-slate-900/80 p-12 text-center text-slate-400">
+          <p className="rounded-3xl border-2 border-dashed border-slate-300 bg-white p-12 text-center text-slate-500">
             No active restaurant access is available.
           </p>
         ) : (
@@ -940,25 +916,25 @@ function Dashboard({ onNavigate }: DashboardProps) {
                 key={stat.label}
                 type="button"
                 onClick={() => onNavigate(stat.page)}
-                className="rounded-3xl border border-white/15 bg-slate-900/90 p-6 text-left shadow-xl backdrop-blur-xl transition hover:border-amber-400 hover:scale-[1.01]"
+                className="rounded-3xl border-2 border-slate-200 bg-white p-6 text-left shadow-md hover:shadow-xl hover:border-amber-400 transition hover:scale-[1.01]"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                     {stat.label}
                   </p>
 
                   <div
-                    className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-slate-800 text-xl font-bold text-amber-400"
+                    className="flex h-11 w-11 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-xl font-bold text-amber-600"
                   >
                     {stat.icon}
                   </div>
                 </div>
 
-                <p className="mt-4 text-4xl font-black tracking-tight text-white">
+                <p className="mt-4 text-4xl font-black tracking-tight text-slate-900">
                   {stat.value}
                 </p>
 
-                <p className="mt-2 text-xs text-slate-400">
+                <p className="mt-2 text-xs text-slate-500 font-medium">
                   {stat.description}
                 </p>
               </button>
@@ -968,12 +944,12 @@ function Dashboard({ onNavigate }: DashboardProps) {
 
         {!dashboardLoading && stats.length > 0 && (
           <div className="mt-6 grid gap-6 xl:grid-cols-2">
-            <section className="rounded-3xl border border-white/15 bg-slate-900/90 p-6 shadow-xl backdrop-blur-xl">
-              <h4 className="text-lg font-black text-white">Sales Revenue · Last 7 Days</h4>
+            <section className="rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-md">
+              <h4 className="text-lg font-black text-slate-900">Sales Revenue · Last 7 Days</h4>
               <div
                 role="img"
                 aria-label="Daily sales totals for the last seven days"
-                className="mt-6 flex h-44 items-end justify-around gap-3 border-b border-white/10 pb-3"
+                className="mt-6 flex h-44 items-end justify-around gap-3 border-b border-slate-200 pb-3"
               >
                 {salesSeries.map((point) => {
                   const highest = Math.max(...salesSeries.map((item) => item.value), 1);
@@ -982,22 +958,22 @@ function Dashboard({ onNavigate }: DashboardProps) {
                     <div key={point.label} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
                       <div
                         title={`₹${point.value.toLocaleString("en-IN")}`}
-                        className="w-full max-w-10 rounded-t-xl bg-gradient-to-t from-amber-600 to-amber-400 shadow-lg shadow-amber-500/20"
+                        className="w-full max-w-10 rounded-t-xl bg-gradient-to-t from-amber-600 to-amber-400 shadow-md"
                         style={{ height: `${height}%` }}
                       />
-                      <span className="text-xs font-bold text-slate-400">{point.label}</span>
+                      <span className="text-xs font-bold text-slate-600">{point.label}</span>
                     </div>
                   );
                 })}
               </div>
             </section>
 
-            <section className="rounded-3xl border border-white/15 bg-slate-900/90 p-6 shadow-xl backdrop-blur-xl">
-              <h4 className="text-lg font-black text-white">Orders by Status · Today</h4>
+            <section className="rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-md">
+              <h4 className="text-lg font-black text-slate-900">Orders by Status · Today</h4>
               <div className="mt-6 flex flex-wrap gap-2.5">
                 {Object.entries(statusCounts).map(([orderStatus, count]) => (
-                  <span key={orderStatus} className="rounded-2xl border border-white/15 bg-slate-950/80 px-4 py-2.5 text-xs font-bold text-amber-300">
-                    {orderStatus.replaceAll("_", " ")}: <strong className="text-white text-sm">{count}</strong>
+                  <span key={orderStatus} className="rounded-2xl border-2 border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-900 shadow-sm">
+                    {orderStatus.replaceAll("_", " ")}: <strong className="text-slate-900 text-sm">{count}</strong>
                   </span>
                 ))}
               </div>
@@ -1008,10 +984,10 @@ function Dashboard({ onNavigate }: DashboardProps) {
 
       {/* Quick Actions Grid */}
       <section>
-        <h3 className="text-xl font-black text-white">
+        <h3 className="text-xl font-black text-slate-900">
           Operations & Management Modules
         </h3>
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-1 text-sm text-slate-600 font-medium">
           Jump to key canteen control sections.
         </p>
 
@@ -1085,25 +1061,25 @@ function Dashboard({ onNavigate }: DashboardProps) {
             <button
               key={item.page}
               onClick={() => onNavigate(item.page)}
-              className={`rounded-3xl border p-6 text-left shadow-xl transition-all duration-200 hover:-translate-y-1 ${
+              className={`rounded-3xl border-2 p-6 text-left shadow-md transition-all duration-200 hover:-translate-y-1 ${
                 item.highlight
-                  ? "border-emerald-400/80 bg-gradient-to-b from-slate-900 to-emerald-950/30 hover:border-emerald-400 shadow-[0_10px_30px_rgba(16,185,129,0.2)]"
-                  : "border-white/15 bg-slate-900/90 hover:border-amber-400"
+                  ? "border-emerald-300 bg-emerald-50/70 hover:border-emerald-500 shadow-emerald-100"
+                  : "border-slate-200 bg-white hover:border-amber-400 hover:shadow-xl"
               }`}
             >
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-800 text-2xl text-amber-400 border border-white/10">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-2xl text-amber-600 border border-amber-200">
                 {item.symbol}
               </span>
 
-              <h4 className="mt-4 text-xl font-black text-white">
+              <h4 className="mt-4 text-xl font-black text-slate-900">
                 {item.title}
               </h4>
 
-              <p className="mt-1.5 min-h-10 text-xs font-medium leading-relaxed text-slate-300">
+              <p className="mt-1.5 min-h-10 text-xs font-medium leading-relaxed text-slate-600">
                 {item.description}
               </p>
 
-              <span className="mt-4 inline-block text-xs font-black uppercase tracking-wider text-amber-400">
+              <span className="mt-4 inline-block text-xs font-black uppercase tracking-wider text-amber-700">
                 {item.action} →
               </span>
             </button>
@@ -1112,37 +1088,37 @@ function Dashboard({ onNavigate }: DashboardProps) {
       </section>
 
       {/* Recent Orders Section */}
-      <section className="rounded-3xl border border-white/15 bg-slate-900/90 p-6 shadow-xl backdrop-blur-xl">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+      <section className="rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-md">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
           <div>
-            <h3 className="text-xl font-black text-white">Recent Orders</h3>
-            <p className="mt-1 text-xs text-slate-400">
+            <h3 className="text-xl font-black text-slate-900">Recent Orders</h3>
+            <p className="mt-1 text-xs text-slate-500 font-medium">
               Live orders placed through customer kiosk, online, or POS.
             </p>
           </div>
 
           <button
             onClick={() => onNavigate("Orders")}
-            className="rounded-xl border border-white/20 bg-slate-800 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-700"
+            className="rounded-xl border-2 border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
           >
             View all orders →
           </button>
         </div>
 
         {dashboardLoading ? (
-          <p className="mt-5 py-6 text-center text-sm text-slate-400">Loading orders…</p>
+          <p className="mt-5 py-6 text-center text-sm text-slate-500">Loading orders…</p>
         ) : recentOrders.length === 0 ? (
-          <p className="mt-5 rounded-2xl border border-dashed border-white/15 bg-slate-950/50 px-5 py-10 text-center text-sm text-slate-400">
+          <p className="mt-5 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 px-5 py-10 text-center text-sm text-slate-500">
             No orders have been placed for this canteen yet.
           </p>
         ) : (
-          <ul className="mt-5 divide-y divide-white/5">
+          <ul className="mt-5 divide-y divide-slate-100">
             {recentOrders.map((order) => (
               <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                <span className="font-mono font-black text-amber-400">#{order.order_number.slice(0, 8).toUpperCase()}</span>
-                <span className="rounded-full bg-slate-800 px-3 py-1 text-xs font-bold text-slate-200 border border-white/10">{order.status}</span>
-                <span className="font-bold text-white">₹{Number(order.total_amount).toFixed(2)}</span>
-                <time className="text-xs text-slate-400">{new Date(order.created_at).toLocaleTimeString()}</time>
+                <span className="font-mono font-black text-amber-700">#{order.order_number.slice(0, 8).toUpperCase()}</span>
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 border border-slate-200">{order.status}</span>
+                <span className="font-bold text-slate-900">₹{Number(order.total_amount).toFixed(2)}</span>
+                <time className="text-xs text-slate-500">{new Date(order.created_at).toLocaleTimeString()}</time>
               </li>
             ))}
           </ul>

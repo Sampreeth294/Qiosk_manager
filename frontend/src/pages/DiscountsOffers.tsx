@@ -261,9 +261,8 @@ export default function DiscountsOffers() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 text-slate-900 sm:p-6 lg:p-8">
-      <div className="mx-auto max-w-7xl space-y-6">
-        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <div className="space-y-8">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-sm font-medium text-violet-600">
               MARKETING / PROMOTIONS
@@ -623,7 +622,6 @@ export default function DiscountsOffers() {
           Connect the backend before using these promotions for real orders.
         </p>
       </div>
-    </div>
   );
 }
 

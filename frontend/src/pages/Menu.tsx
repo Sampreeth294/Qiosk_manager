@@ -272,32 +272,40 @@ function Menu() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Page heading */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h3 className="text-2xl font-bold">Menu Management</h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Manage food items, prices, categories, and availability.
-          </p>
-        </div>
+      <div className="relative overflow-hidden rounded-3xl border-2 border-amber-300 bg-white p-6 shadow-xl sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="h-3 w-3 rounded-full bg-amber-500 animate-pulse" />
+              <p className="text-xs font-black uppercase tracking-widest text-amber-700">
+                RV College of Engineering • Campus Food Court
+              </p>
+            </div>
+            <h3 className="mt-2 text-3xl font-black text-slate-950 sm:text-4xl">Menu Management</h3>
+            <p className="mt-1 text-sm font-medium text-slate-600">
+              Manage canteen dishes, prices, categories, dish images, and active availability.
+            </p>
+          </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (showForm) {
-              handleCancel();
-            } else {
-              resetForm();
-              setError("");
-              setSuccess("");
-              setShowForm(true);
-            }
-          }}
-          className="rounded-lg bg-violet-600 px-5 py-3 font-medium text-white hover:bg-violet-700"
-        >
-          {showForm ? "Cancel" : "+ Add Menu Item"}
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (showForm) {
+                handleCancel();
+              } else {
+                resetForm();
+                setError("");
+                setSuccess("");
+                setShowForm(true);
+              }
+            }}
+            className="rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 px-6 py-3.5 text-base font-black text-slate-950 shadow-lg shadow-amber-500/25 transition hover:brightness-110 active:scale-95"
+          >
+            {showForm ? "Cancel" : "+ Add Menu Item"}
+          </button>
+        </div>
       </div>
 
       {/* Error message */}
