@@ -1,0 +1,162 @@
+# Qiosk A1 main server.
+#   Start:  docker compose up -d --build
+#   Stop:   docker compose down          (NEVER add -v: it deletes the database volumes)
+#   Logs:   docker compose logs -f
+#   Status: docker compose ps
+#
+# Only the web UI is published, on 127.0.0.1 by default (A1_HTTP_BIND).
+# Databases are reachable only on the internal Docker network. A1 connects
+# OUT to Azure over HTTPS; nothing here accepts connections from A2.
+
+name: qiosk-a1
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  image: qiosk-a1-backend:latest
+  env_file: .env
+  volumes:
+    - ./backend/media:/app/media
+    - ./backups:/backups
+  restart: unless-stopped
+  logging: *logging
+
+x-backend-env: &backend-env
+  DB_HOST: db
+  DB_PORT: "5432"
+  REDIS_URL: redis://redis:6379/0
+  MONGO_URI: mongodb://mongo:27017/
+  BACKUP_DIR: /backups/postgres
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:?set DB_NAME in .env}
+      POSTGRES_USER: ${DB_USER:?set DB_USER in .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  mongo:
+    image: mongo:8.0
+    volumes:
+      - mongodata:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  backend:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "1"
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+    ports:
+      # Direct backend access (Django admin, debugging): localhost only.
+      - "127.0.0.1:${A1_BACKEND_PORT:-8001}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/live/', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  worker:
+    <<: *backend
+    command: ["python", "manage.py", "run_sync_worker"]
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "0"
+    depends_on:
+      backend: { condition: service_healthy }
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "sync_worker_health", "--max-age", "90"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+
+  frontend:
+    build: ./frontend
+    image: qiosk-a1-frontend:latest
+    volumes:
+      - ./backend/media:/srv/media:ro
+    depends_on:
+      backend: { condition: service_healthy }
+    ports:
+      - "${A1_HTTP_BIND:-127.0.0.1}:${A1_HTTP_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    logging: *logging
+
+  db-backup:
+    <<: *backend
+    command: ["/scripts/db-backup-loop.sh"]
+    environment:
+      <<: *backend-env
+      MONGO_ENABLED: "false"
+      RUN_MIGRATIONS: "0"
+    volumes:
+      - ./backups:/backups
+      - ./scripts:/scripts:ro
+    depends_on:
+      backend: { condition: service_healthy }
+
+  mongo-backup:
+    image: mongo:8.0
+    entrypoint: ["/scripts/mongo-backup.sh", "--loop"]
+    environment:
+      MONGO_URI: mongodb://mongo:27017/
+      MONGO_DB_NAME: ${MONGO_DB_NAME:-qiosk_canteen_db}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-21600}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_KEEP_MIN: ${BACKUP_KEEP_MIN:-5}
+    volumes:
+      - ./backups:/backups
+      - ./scripts:/scripts:ro
+    depends_on:
+      mongo: { condition: service_healthy }
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  pgdata:
+  mongodata:

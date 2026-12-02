@@ -60,8 +60,11 @@ CSRF_TRUSTED_ORIGINS = _csv_setting(
     "CSRF_TRUSTED_ORIGINS",
     "http://localhost:5173,http://127.0.0.1:5173",
 )
-SESSION_COOKIE_SECURE = not DEBUG
-CSRF_COOKIE_SECURE = not DEBUG
+# Secure cookies by default outside DEBUG. Set DJANGO_SECURE_COOKIES=false
+# only when the local A1 UI is served over plain HTTP on a trusted LAN.
+_secure_cookies = os.getenv("DJANGO_SECURE_COOKIES", str(not DEBUG)).lower() in {"1", "true", "yes"}
+SESSION_COOKIE_SECURE = _secure_cookies
+CSRF_COOKIE_SECURE = _secure_cookies
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = False
 SESSION_COOKIE_SAMESITE = "Lax"
