@@ -5,6 +5,7 @@ import uuid
 from datetime import timedelta
 from decimal import Decimal
 
+from bson import ObjectId
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core import mail
@@ -376,7 +377,7 @@ class RestaurantCreationApiTests(APITestCase):
                 "/api/restaurants/?include_inactive=true"
             ).json()
         }
-        self.assertEqual(visible_ids, {self.restaurant.id, new_restaurant_id})
+        self.assertEqual(visible_ids, {str(self.restaurant.id), new_restaurant_id})
 
     def test_manager_can_create_outlet_with_manager_access(self):
         self.client.force_login(self.manager)
@@ -441,7 +442,7 @@ class AuthenticationApiTests(APITestCase):
             response.json(),
             {
                 "user": {
-                    "id": self.user.id,
+                    "id": str(self.user.id),
                     "username": self.user.username,
                     "is_staff": True,
                     "is_superuser": False,
@@ -510,7 +511,7 @@ class AuthenticationApiTests(APITestCase):
             response.json(),
             {
                 "user": {
-                    "id": self.user.id,
+                    "id": str(self.user.id),
                     "username": self.user.username,
                     "is_staff": True,
                     "is_superuser": False,
@@ -657,7 +658,7 @@ class InventoryApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             [item["id"] for item in response.data],
-            [self.ingredient.pk],
+            [str(self.ingredient.pk)],
         )
 
     def test_staff_cannot_view_another_restaurants_ingredient(self):
@@ -750,7 +751,7 @@ class InventoryApiTests(APITestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual([row["id"] for row in response.data], [
-            self.ingredient.pk,
+            str(self.ingredient.pk),
         ])
 
     def test_purchase_receipt_updates_stock_and_is_idempotent(self):
@@ -866,7 +867,7 @@ class OrderApiTests(APITestCase):
         self.assertEqual(len(list_response.data), 1)
         self.assertEqual(
             list_response.data[0]["items"][0]["menu_item"],
-            self.menu_item.id,
+            str(self.menu_item.id),
         )
         self.assertEqual(
             list_response.data[0]["items"][0]["quantity"],
@@ -902,9 +903,9 @@ class OrderApiTests(APITestCase):
         response = client.post(
             "/api/orders/create/",
             data=json.dumps({
-                "restaurant": self.restaurant.pk,
+                "restaurant": str(self.restaurant.pk),
                 "order_type": "TAKEAWAY",
-                "items": [{"menu_item": self.menu_item.pk, "quantity": 1}],
+                "items": [{"menu_item": str(self.menu_item.pk), "quantity": 1}],
             }),
             content_type="application/json",
         )
@@ -1498,7 +1499,8 @@ class PublicLiveDisplayAndVotingApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, 200)
         payload = response.json()
-        self.assertEqual(payload["restaurant"], {"id": self.restaurant.pk, "name": self.restaurant.name})
+        order.refresh_from_db()  # MongoDB stores timestamps to the millisecond
+        self.assertEqual(payload["restaurant"], {"id": str(self.restaurant.pk), "name": self.restaurant.name})
         self.assertEqual(len(payload["orders"]), 1)
         self.assertEqual(
             payload["orders"][0],
@@ -1517,8 +1519,8 @@ class PublicLiveDisplayAndVotingApiTests(APITestCase):
         self.assertEqual(
             response.json(),
             [
-                {"id": self.other_restaurant.pk, "name": self.other_restaurant.name},
-                {"id": self.restaurant.pk, "name": self.restaurant.name},
+                {"id": str(self.other_restaurant.pk), "name": self.other_restaurant.name},
+                {"id": str(self.restaurant.pk), "name": self.restaurant.name},
             ],
         )
 
@@ -1536,7 +1538,7 @@ class PublicLiveDisplayAndVotingApiTests(APITestCase):
             poll.json()["period"]["vote_date"],
             expected_target_date.isoformat(),
         )
-        self.assertEqual(poll.json()["options"][0]["id"], self.item.pk)
+        self.assertEqual(poll.json()["options"][0]["id"], str(self.item.pk))
         self.assertIsNone(poll.json()["total_votes"])
         self.assertTrue(poll.cookies["qiosk_menu_voter"]["httponly"])
 
@@ -1633,8 +1635,8 @@ class PublicLiveDisplayAndVotingApiTests(APITestCase):
         response = client.post(
             "/api/menu-votes/",
             data=json.dumps({
-                "restaurant_id": self.restaurant.pk,
-                "menu_item_id": self.item.pk,
+                "restaurant_id": str(self.restaurant.pk),
+                "menu_item_id": str(self.item.pk),
             }),
             content_type="application/json",
         )
@@ -1719,7 +1721,7 @@ class PublicLiveDisplayAndVotingApiTests(APITestCase):
             "/api/menu-votes/",
             {"restaurant_id": self.restaurant.pk},
         )
-        self.assertEqual([item["id"] for item in poll.json()["options"]], [self.item.pk])
+        self.assertEqual([item["id"] for item in poll.json()["options"]], [str(self.item.pk)])
         self.assertFalse(poll.json()["results_visible"])
         self.assertEqual(poll.json()["total_votes"], None)
 
@@ -2124,7 +2126,7 @@ class GuestFoodRatingApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, 200)
         payload = response.json()
-        self.assertEqual(payload["items"], [{"order_item_id": self.order_item.pk, "name": "Noodles"}])
+        self.assertEqual(payload["items"], [{"order_item_id": str(self.order_item.pk), "name": "Noodles"}])
         self.assertNotIn("payment_status", payload)
         self.assertNotIn("customer", payload)
         self.assertNotIn("phone", payload)
@@ -2188,7 +2190,7 @@ class GuestFoodRatingApiTests(APITestCase):
             "/api/food-ratings/",
             {
             "order_number": str(self.order.order_number),
-                "order_item_id": self.order_item.pk + 100,
+                "order_item_id": str(ObjectId()),
                 "rating": 4,
             },
             format="json",

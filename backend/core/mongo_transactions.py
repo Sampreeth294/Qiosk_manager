@@ -21,11 +21,14 @@ import time
 
 from django.db import DatabaseError
 from django_mongodb_backend.transaction import atomic as mongo_atomic
+from pymongo.errors import PyMongoError
 
 logger = logging.getLogger(__name__)
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS", "TRACE"}
-MAX_ATTEMPTS = 4
+# Enough for a burst of simultaneous orders at one counter; each retry
+# waits a little longer (randomised) so contenders spread out.
+MAX_ATTEMPTS = 8
 
 
 class _RollbackResponse(Exception):
@@ -67,7 +70,9 @@ class MongoTransactionMiddleware:
                 return response
             except _RollbackResponse as rollback:
                 return rollback.response
-            except DatabaseError as exc:
+            # Errors from the backend arrive as DatabaseError; raw collection
+            # calls (e.g. lock()) raise pymongo errors directly.
+            except (DatabaseError, PyMongoError) as exc:
                 if attempt < MAX_ATTEMPTS and is_transient(exc):
                     logger.info("Transient transaction conflict on %s (attempt %s); retrying", request.path, attempt)
                     time.sleep(random.uniform(0.01, 0.05) * attempt)

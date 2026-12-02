@@ -67,6 +67,18 @@ def _install():
 
     encoders.JSONEncoder.default = default
 
+    # Django's encoder too (JsonResponse, test client, sessions-free JSON).
+    from django.core.serializers.json import DjangoJSONEncoder
+
+    original_django_default = DjangoJSONEncoder.default
+
+    def django_default(self, obj):
+        if isinstance(obj, ObjectId):
+            return str(obj)
+        return original_django_default(self, obj)
+
+    DjangoJSONEncoder.default = django_default
+
 
 _installed = False
 

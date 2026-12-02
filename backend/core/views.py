@@ -1073,7 +1073,9 @@ def analytics_summary(request):
             sold=Sum("quantity"),
             revenue=Sum(F("unit_price") * F("quantity")),
         )
-        .order_by("-sold")[:5]
+        # Tiebreak on revenue, then name, so ties are ordered the same way
+        # on every database (row order of equal groups is undefined).
+        .order_by("-sold", "-revenue", "menu_item__name")[:5]
     )
 
     ingredient_queryset = Ingredient.objects.filter(
@@ -1112,14 +1114,10 @@ def analytics_summary(request):
     ).order_by("category")
 
     payload = {
-        "restaurant_id": int(
+        "restaurant_id": str(
             request.query_params.get("restaurant_id")
-            or (
-                restaurant_queryset.first().pk
-                if restaurant_queryset.exists()
-                else 0
-            )
-        ),
+            or (restaurant_queryset.first().pk if restaurant_queryset.exists() else "")
+        ) or None,
         "period": {
             "start_date": start_date or (today - timedelta(days=30)).isoformat(),
             "end_date": end_date or today.isoformat(),
@@ -1414,10 +1412,7 @@ def menu_vote_view(request):
 
         if "eligible_menu_item_ids" in request.data:
             item_ids = request.data["eligible_menu_item_ids"]
-            if not isinstance(item_ids, list) or any(
-                not isinstance(item_id, int) or isinstance(item_id, bool)
-                for item_id in item_ids
-            ):
+            if not isinstance(item_ids, list) or any(not is_object_id(item_id) for item_id in item_ids):
                 return Response({"eligible_menu_item_ids": ["Expected a list of menu item IDs."]}, status=400)
             if len(item_ids) != len(set(item_ids)):
                 return Response({"eligible_menu_item_ids": ["Duplicate dish IDs are not allowed."]}, status=400)

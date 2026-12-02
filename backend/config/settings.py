@@ -161,6 +161,10 @@ DATABASES = {
 
 DEFAULT_AUTO_FIELD = "django_mongodb_backend.fields.ObjectIdAutoField"
 
+# MongoDB cannot enforce CheckConstraints; core/check_constraints.py enforces
+# every one of them in Python before each save instead.
+SILENCED_SYSTEM_CHECKS = ["models.W027"]
+
 # Django contrib apps need ObjectId-based migrations of their own.
 MIGRATION_MODULES = {
     "admin": "mongo_migrations.admin",

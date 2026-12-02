@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from .drf_mongo import ObjectIdSerializerField
+
 from .models import Ingredient, StockMovement
 
 
@@ -71,7 +73,7 @@ class IngredientSerializer(serializers.ModelSerializer):
 
 
 class StockMovementSerializer(serializers.ModelSerializer):
-    restaurant = serializers.IntegerField(
+    restaurant = ObjectIdSerializerField(
         source="ingredient.restaurant_id",
         read_only=True,
     )

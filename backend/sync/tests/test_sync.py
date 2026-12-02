@@ -110,12 +110,13 @@ class EventCaptureTests(BaseSyncTest):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
 
-    def test_database_connectivity_and_atomic_requests(self):
+    def test_database_connectivity_and_transactions(self):
         from sync.monitoring import database_status
 
         status = database_status()
         self.assertTrue(status["connected"])
-        self.assertTrue(status["atomic_requests"])
+        self.assertEqual(status["engine"], "mongodb")
+        self.assertTrue(status["transactions"], "MongoDB must run as a replica set")
 
     def test_create_order_queues_order_created_with_items(self):
         order = self.create_order(qty=3)

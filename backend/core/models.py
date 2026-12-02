@@ -145,7 +145,8 @@ class RestaurantNotification(models.Model):
     )
     title = models.CharField(max_length=200)
     message = models.TextField()
-    reference_id = models.IntegerField(blank=True, null=True)
+    # Id of the related order / ingredient (an ObjectId, stored as text).
+    reference_id = models.CharField(max_length=24, blank=True, null=True)
     is_read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -293,7 +294,8 @@ class Ingredient(models.Model):
             ),
             models.UniqueConstraint(
                 fields=["restaurant", "sku"],
-                condition=~Q(sku=""),
+                # "sku is not empty" (MongoDB partial indexes have no $ne).
+                condition=Q(sku__gt=""),
                 name="unique_ingredient_sku_per_restaurant",
             ),
             models.CheckConstraint(
@@ -532,7 +534,7 @@ class StockMovement(models.Model):
             ),
             models.UniqueConstraint(
                 fields=["idempotency_key"],
-                condition=Q(idempotency_key__isnull=False),
+                # Null keys are excluded automatically (nulls are distinct).
                 name="unique_stock_movement_idempotency_key",
             ),
         ]
@@ -878,12 +880,12 @@ class FoodRating(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["order", "user"],
-                condition=Q(user__isnull=False),
+                # Guest ratings (user=None) are excluded: nulls are distinct.
                 name="unique_food_rating_per_user_order",
             ),
             models.UniqueConstraint(
                 fields=["order_item"],
-                condition=Q(order_item__isnull=False),
+                # Ratings without an order item are excluded: nulls are distinct.
                 name="unique_guest_rating_per_order_item",
             ),
             models.CheckConstraint(

@@ -47,7 +47,9 @@ services:
   mongo:
     image: mongo:8.0
     # Replica set "rs0" (one member): required for multi-document transactions.
-    command: ["--replSet", "rs0", "--bind_ip_all"]
+    # Cache capped at 0.5 GB (default is ~50% of RAM) so MongoDB stays well
+    # within memory on a shared laptop.
+    command: ["--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.5"]
     volumes:
       - mongodata:/data/db
     ports:
