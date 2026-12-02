@@ -74,6 +74,11 @@ services:
     environment:
       <<: *backend-env
       RUN_MIGRATIONS: "1"
+    volumes:
+      - ./backend/media:/app/media
+      - ./backups:/backups
+      # Report the laptop's OS (Ubuntu), not the container's, for device A1.
+      - /etc/os-release:/host/os-release:ro
     depends_on:
       redis: { condition: service_healthy }
       mongo: { condition: service_healthy }
