@@ -1276,7 +1276,7 @@ def menu_vote_view(request):
                             "category": item.category.name,
                             "description": item.description,
                             "price": item.price,
-                            "image_url": request.build_absolute_uri(item.image.url) if item.image else None,
+                            "image_url": item.image.url if item.image else None,
                             "eligible": options.filter(pk=item.pk).exists(),
                             "votes": votes.filter(menu_item=item).count(),
                             "likes": votes.filter(
@@ -1331,7 +1331,7 @@ def menu_vote_view(request):
                         "name": item.name,
                         "description": item.description,
                         "category": item.category.name,
-                        "image_url": request.build_absolute_uri(item.image.url) if item.image else None,
+                        "image_url": item.image.url if item.image else None,
                         "price": item.price,
                         **(
                             {

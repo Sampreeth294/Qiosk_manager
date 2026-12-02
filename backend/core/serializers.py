@@ -93,16 +93,16 @@ class MenuItemSerializer(serializers.ModelSerializer):
         fields = "__all__"
         read_only_fields = ["id", "created_at"]
 
+    # Image links are site-relative ("/media/..."), so the browser loads them
+    # from whatever address served the page (Docker :8090, Vite :5173, a LAN
+    # IP). Absolute links built from the request Host broke behind the proxy.
     def get_image_url(self, obj):
-        if obj.image:
-            request = self.context.get("request")
+        return obj.image.url if obj.image else None
 
-            if request:
-                return request.build_absolute_uri(obj.image.url)
-
-            return obj.image.url
-
-        return None
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["image"] = instance.image.url if instance.image else None
+        return data
 
 
 # -------------------------
