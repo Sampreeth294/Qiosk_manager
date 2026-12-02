@@ -16,10 +16,9 @@ x-logging: &logging
     max-size: "10m"
     max-file: "5"
 
+# Only the "backend" service builds this image; worker and db-backup reuse it
+# (several services building the same tag in parallel collide on export).
 x-backend: &backend
-  build:
-    context: .
-    dockerfile: backend/Dockerfile
   image: qiosk-a1-backend:latest
   env_file: .env
   volumes:
@@ -77,6 +76,9 @@ services:
 
   backend:
     <<: *backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     environment:
       <<: *backend-env
       RUN_MIGRATIONS: "1"
