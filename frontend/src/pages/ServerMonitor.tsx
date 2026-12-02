@@ -4,7 +4,15 @@ import { apiRequest } from "../api/apiClient";
 type SystemStatus = {
   generated_at: string;
   server: { online: boolean; backend_healthy: boolean; app_version: string; debug: boolean };
-  database: { connected: boolean; engine: string; latency_ms?: number; atomic_requests?: boolean; error?: string };
+  database: {
+    connected: boolean;
+    engine: string;
+    database?: string;
+    latency_ms?: number;
+    replica_set?: string | null;
+    transactions?: boolean;
+    error?: string;
+  };
   mongodb: { enabled: boolean; connected: boolean | null; role: string; database?: string; latency_ms?: number; error?: string };
   redis: { connected: boolean; role: string; error?: string };
   network: {
@@ -87,6 +95,7 @@ const STATE_STYLES: Record<string, string> = {
   "SYNCHRONIZATION IN PROGRESS": "border-sky-300 bg-sky-50 text-sky-900",
   "SYNCHRONIZATION PENDING": "border-amber-300 bg-amber-50 text-amber-900",
   "AZURE NOT CONFIGURED": "border-slate-300 bg-slate-100 text-slate-700",
+  "DATABASE NOT A REPLICA SET": "border-rose-300 bg-rose-50 text-rose-900",
 };
 
 function stateStyle(state: string) {
@@ -253,14 +262,14 @@ export default function ServerMonitor() {
           <Row label="Local server" value="Online" ok={status.server.online} />
           <Row label="Backend health" value={status.server.backend_healthy ? "Healthy" : "Degraded"} ok={status.server.backend_healthy} />
           <Row
-            label="Database"
-            value={status.database.connected ? `${status.database.engine} · ${status.database.latency_ms} ms` : status.database.error ?? "Disconnected"}
+            label="MongoDB"
+            value={status.database.connected ? `${status.database.database} · ${status.database.latency_ms} ms` : status.database.error ?? "Disconnected"}
             ok={status.database.connected}
           />
           <Row
-            label="MongoDB (mirror)"
-            value={!status.mongodb.enabled ? "Disabled" : status.mongodb.connected ? `Connected · ${status.mongodb.latency_ms} ms` : "Disconnected"}
-            ok={status.mongodb.enabled ? status.mongodb.connected : null}
+            label="Transactions"
+            value={status.database.transactions ? `Replica set ${status.database.replica_set}` : "Unavailable (not a replica set)"}
+            ok={status.database.connected ? Boolean(status.database.transactions) : null}
           />
           <Row label="Redis (live orders)" value={status.redis.connected ? "Connected" : "Disconnected"} ok={status.redis.connected} />
           <Row label="Backend uptime" value={formatDuration(system.backend_uptime_seconds)} />
