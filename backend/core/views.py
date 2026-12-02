@@ -34,6 +34,7 @@ from .mongodb import (
 
 logger = logging.getLogger(__name__)
 
+from .ids import is_object_id, to_object_id
 from .models import (
     Expense,
     FoodRating,
@@ -146,13 +147,13 @@ def _restaurant_filter_for_user(request, roles=None):
             )
         return Restaurant.objects.filter(pk__in=restaurant_ids), None
 
-    if not str(restaurant_id).isdigit():
+    if not is_object_id(str(restaurant_id)):
         return Restaurant.objects.none(), Response(
-            {"detail": "restaurant_id must be a positive integer."},
+            {"detail": "restaurant_id must be a valid id."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    restaurant_id = int(restaurant_id)
+    restaurant_id = to_object_id(restaurant_id)
     if not has_restaurant_role(request.user, restaurant_id, roles):
         return Restaurant.objects.none(), Response(
             {"detail": "You do not have access to this restaurant."},
@@ -269,7 +270,7 @@ def public_restaurant_list(request):
 @permission_classes([AllowAny])
 def public_live_display(request):
     restaurant_id = request.query_params.get("restaurant_id")
-    if not restaurant_id or not str(restaurant_id).isdigit():
+    if not restaurant_id or not is_object_id(str(restaurant_id)):
         return Response(
             {"detail": "A valid restaurant_id is required."},
             status=status.HTTP_400_BAD_REQUEST,
@@ -277,7 +278,7 @@ def public_live_display(request):
 
     restaurant = get_object_or_404(
         Restaurant,
-        pk=int(restaurant_id),
+        pk=to_object_id(restaurant_id),
         is_active=True,
     )
     public_statuses = [
@@ -926,7 +927,7 @@ def analytics_summary(request):
     requested_restaurant_id = request.query_params.get("restaurant_id")
     if requested_restaurant_id:
         configured_timezone = RestaurantSetting.objects.filter(
-            restaurant_id=int(requested_restaurant_id),
+            restaurant_id=to_object_id(requested_restaurant_id),
         ).values_list("timezone", flat=True).first()
         if configured_timezone:
             try:
@@ -1204,10 +1205,10 @@ def menu_vote_view(request):
     )
     if not restaurant_id:
         return Response({"detail": "restaurant_id is required."}, status=status.HTTP_400_BAD_REQUEST)
-    if not str(restaurant_id).isdigit():
-        return Response({"detail": "restaurant_id must be a positive integer."}, status=status.HTTP_400_BAD_REQUEST)
+    if not is_object_id(str(restaurant_id)):
+        return Response({"detail": "restaurant_id must be a valid id."}, status=status.HTTP_400_BAD_REQUEST)
 
-    restaurant_id = int(restaurant_id)
+    restaurant_id = to_object_id(restaurant_id)
     restaurant = get_object_or_404(Restaurant, pk=restaurant_id, is_active=True)
     manage = request.query_params.get("manage") == "true"
 
@@ -1457,9 +1458,9 @@ def menu_vote_view(request):
         menu_item_id = request.data.get("menu_item_id")
         if not menu_item_id:
             return Response({"detail": "menu_item_id is required."}, status=status.HTTP_400_BAD_REQUEST)
-        if not str(menu_item_id).isdigit():
+        if not is_object_id(str(menu_item_id)):
             return Response(
-                {"detail": "menu_item_id must be a positive integer."},
+                {"detail": "menu_item_id must be a valid id."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -1542,9 +1543,9 @@ def menu_vote_view(request):
 def food_rating_view(request):
     if request.method == "GET":
         restaurant_id = request.query_params.get("restaurant_id")
-        if not restaurant_id or not str(restaurant_id).isdigit():
+        if not restaurant_id or not is_object_id(str(restaurant_id)):
             return Response({"detail": "A valid restaurant_id is required."}, status=400)
-        restaurant_id = int(restaurant_id)
+        restaurant_id = to_object_id(restaurant_id)
         if not request.user.is_authenticated or not has_restaurant_role(
             request.user,
             restaurant_id,
@@ -1585,7 +1586,7 @@ def food_rating_view(request):
     comment = request.data.get("comment", "")
     if not isinstance(order_number, str) or not order_number.strip():
         return Response({"detail": "Enter your order number."}, status=400)
-    if not str(order_item_id or "").isdigit():
+    if not is_object_id(str(order_item_id or "")):
         return Response({"detail": "A valid order item is required."}, status=400)
     if isinstance(rating_value, bool):
         return Response({"detail": "rating must be an integer between 1 and 5."}, status=400)
@@ -1609,7 +1610,7 @@ def food_rating_view(request):
             {"detail": "This order is not complete yet. Please try again after pickup."},
             status=409,
         )
-    order_item = order.items.select_related("menu_item").filter(pk=int(order_item_id)).first()
+    order_item = order.items.select_related("menu_item").filter(pk=to_object_id(order_item_id)).first()
     if order_item is None:
         return Response({"detail": "This dish is not eligible for this order."}, status=400)
 
@@ -1705,10 +1706,10 @@ def restaurant_settings_view(request, restaurant_id=None):
     )
     if not restaurant_id:
         return Response({"detail": "restaurant_id is required."}, status=status.HTTP_400_BAD_REQUEST)
-    if not str(restaurant_id).isdigit():
-        return Response({"detail": "restaurant_id must be a positive integer."}, status=status.HTTP_400_BAD_REQUEST)
+    if not is_object_id(str(restaurant_id)):
+        return Response({"detail": "restaurant_id must be a valid id."}, status=status.HTTP_400_BAD_REQUEST)
 
-    restaurant = get_object_or_404(Restaurant, pk=int(restaurant_id))
+    restaurant = get_object_or_404(Restaurant, pk=to_object_id(restaurant_id))
     if not has_restaurant_role(request.user, restaurant.pk, MANAGER_ROLES):
         return Response({"detail": "Manager access is required for this restaurant."}, status=status.HTTP_403_FORBIDDEN)
 
@@ -1733,10 +1734,10 @@ def restaurant_notifications_view(request, notification_id=None):
     restaurant_id = request.query_params.get("restaurant_id") or request.data.get("restaurant_id")
     if not restaurant_id:
         return Response({"detail": "restaurant_id is required."}, status=status.HTTP_400_BAD_REQUEST)
-    if not str(restaurant_id).isdigit():
-        return Response({"detail": "restaurant_id must be a positive integer."}, status=status.HTTP_400_BAD_REQUEST)
+    if not is_object_id(str(restaurant_id)):
+        return Response({"detail": "restaurant_id must be a valid id."}, status=status.HTTP_400_BAD_REQUEST)
 
-    restaurant = get_object_or_404(Restaurant, pk=int(restaurant_id))
+    restaurant = get_object_or_404(Restaurant, pk=to_object_id(restaurant_id))
     if not has_restaurant_role(request.user, restaurant.pk, OPERATIONAL_ROLES):
         return Response({"detail": "You do not have access to this restaurant."}, status=status.HTTP_403_FORBIDDEN)
 

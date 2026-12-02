@@ -5,7 +5,7 @@ import { useAuth } from "../auth/useAuth";
 import { storeSelectedRestaurantId } from "../api/restaurantSelection";
 
 interface Restaurant {
-  id: number;
+  id: string;
   name: string;
   address: string;
   phone_number: string;
@@ -51,7 +51,7 @@ export default function Restaurants() {
   );
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [form, setForm] = useState<RestaurantForm>(initialForm);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);

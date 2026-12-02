@@ -13,7 +13,7 @@ type OrderStatus =
   | "CANCELLED";
 
 type PurchaseOrder = {
-  id: number;
+  id: string;
   order_number: string;
   supplier_name: string;
   order_date: string;
@@ -24,18 +24,18 @@ type PurchaseOrder = {
 };
 
 type PurchaseOrderLine = {
-  id: number;
-  ingredient: number;
+  id: string;
+  ingredient: string;
   ingredient_name: string;
   unit: string;
   ordered_quantity: string;
   received_quantity: string;
   unit_price: string;
 };
-type Restaurant = { id: number; name: string; is_active: boolean };
-type Supplier = { id: number; name: string; is_active: boolean };
+type Restaurant = { id: string; name: string; is_active: boolean };
+type Supplier = { id: string; name: string; is_active: boolean };
 type Ingredient = {
-  id: number;
+  id: string;
   name: string;
   unit: string;
   is_active: boolean;
@@ -202,7 +202,7 @@ export default function PurchaseOrders() {
       await apiRequest<PurchaseOrder>("/purchase-orders/", {
         method: "POST",
         body: JSON.stringify({
-          restaurant: Number(restaurantId),
+          restaurant: restaurantId,
           supplier: Number(form.supplier),
           order_date: form.orderDate,
           expected_date: form.expectedDate || null,
@@ -236,7 +236,7 @@ export default function PurchaseOrders() {
     setOrders(data);
   }
 
-  async function updateStatus(id: number, status: OrderStatus) {
+  async function updateStatus(id: string, status: OrderStatus) {
     try {
       await apiRequest<PurchaseOrder>(`/purchase-orders/${id}/`, {
         method: "PATCH",
@@ -307,7 +307,7 @@ export default function PurchaseOrders() {
             aria-label="Select restaurant"
             value={restaurantId}
             onChange={(event) => {
-              const selectedId = Number(event.target.value);
+              const selectedId = event.target.value;
               storeSelectedRestaurantId(selectedId);
               setRestaurantId(String(selectedId));
             }}

@@ -7,12 +7,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# postgresql-client provides pg_dump/pg_restore (v17, matches the db image)
-# for the backup_database command.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends postgresql-client \
- && rm -rf /var/lib/apt/lists/*
-
 RUN useradd --create-home --uid 1000 qiosk
 WORKDIR /app
 

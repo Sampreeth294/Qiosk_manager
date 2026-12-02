@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../api/apiClient";
 import { chooseRestaurantId, storeSelectedRestaurantId } from "../api/restaurantSelection";
 
-type Restaurant = { id: number; name: string; is_active: boolean };
+type Restaurant = { id: string; name: string; is_active: boolean };
 type RatingSummary = {
   average_rating: number;
   rating_count: number;
-  dishes: { menu_item_id: number; menu_item__name: string; average: number; count: number }[];
-  recent: { id: number; menu_item: number; menu_item_name: string; rating: number; comment: string; created_at: string }[];
+  dishes: { menu_item_id: string; menu_item__name: string; average: number; count: number }[];
+  recent: { id: string; menu_item: string; menu_item_name: string; rating: number; comment: string; created_at: string }[];
 };
 
 function Stars({ value }: { value: number }) {
@@ -20,10 +20,10 @@ function Stars({ value }: { value: number }) {
 
 export default function CustomerRatings() {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [restaurantId, setRestaurantId] = useState<number | null>(null);
+  const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [summary, setSummary] = useState<RatingSummary | null>(null);
   const [loadingRestaurants, setLoadingRestaurants] = useState(true);
-  const [loadedRestaurantId, setLoadedRestaurantId] = useState<number | null>(null);
+  const [loadedRestaurantId, setLoadedRestaurantId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
 
@@ -97,7 +97,7 @@ export default function CustomerRatings() {
               disabled={loadingRestaurants || restaurants.length === 0}
               onChange={(event) => {
                 setError("");
-                const selectedId = Number(event.target.value);
+                const selectedId = event.target.value;
                 storeSelectedRestaurantId(selectedId);
                 setRestaurantId(selectedId);
               }}

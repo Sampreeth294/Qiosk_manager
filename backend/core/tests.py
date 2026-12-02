@@ -1806,7 +1806,7 @@ class PublicLiveDisplayAndVotingApiTests(APITestCase):
 class AccountSetupAndManagementApiTests(APITestCase):
     def setUp(self):
         cache.clear()
-        state, _ = RestaurantSetupState.objects.get_or_create(pk=1)
+        state, _ = RestaurantSetupState.objects.get_or_create(key="default")
         state.completed_at = None
         state.save(update_fields=["completed_at"])
 

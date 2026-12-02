@@ -95,7 +95,7 @@ class SyncOperation(models.Model):
         DELETE = "DELETE", "Delete"
         SNAPSHOT = "SNAPSHOT", "Snapshot"
 
-    # Auto-increment id doubles as the local commit sequence (ordering).
+    # Ordered by occurred_at; per-entity order comes from entity_version.
     operation_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     event_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     event_type = models.CharField(max_length=60)
@@ -129,10 +129,10 @@ class SyncOperation(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["id"]
+        ordering = ["occurred_at", "id"]
         indexes = [
             models.Index(fields=["status", "next_attempt_at"], name="syncop_status_due"),
-            models.Index(fields=["entity_type", "entity_id", "id"], name="syncop_entity_seq"),
+            models.Index(fields=["entity_type", "entity_id", "entity_version"], name="syncop_entity_seq"),
             models.Index(fields=["status", "lease_expires_at"], name="syncop_lease"),
         ]
         constraints = [
@@ -226,7 +226,7 @@ class SyncState(models.Model):
         DISCONNECTED = "DISCONNECTED", "Disconnected"
         AUTH_FAILED = "AUTH_FAILED", "Authentication failed"
 
-    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    key = models.CharField(max_length=20, unique=True, default="default", editable=False)
     worker_id = models.CharField(max_length=80, blank=True)
     worker_started_at = models.DateTimeField(null=True, blank=True)
     worker_heartbeat_at = models.DateTimeField(null=True, blank=True)
@@ -248,5 +248,5 @@ class SyncState(models.Model):
 
     @classmethod
     def load(cls):
-        obj, _ = cls.objects.get_or_create(pk=1)
+        obj, _ = cls.objects.get_or_create(key="default")
         return obj

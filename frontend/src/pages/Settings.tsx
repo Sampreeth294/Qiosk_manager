@@ -21,7 +21,7 @@ type SettingsForm = {
 };
 
 type Restaurant = {
-  id: number;
+  id: string;
   name: string;
   is_active: boolean;
 };
@@ -83,7 +83,7 @@ const initialSettings: SettingsForm = {
 export default function Settings() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("Restaurant");
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [restaurantId, setRestaurantId] = useState<number | null>(null);
+  const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [settings, setSettings] = useState<SettingsForm>(initialSettings);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -176,7 +176,7 @@ export default function Settings() {
           <select
             value={restaurantId ?? ""}
             onChange={(event) => {
-              const selectedId = Number(event.target.value);
+              const selectedId = event.target.value;
               storeSelectedRestaurantId(selectedId);
               setRestaurantId(selectedId);
             }}

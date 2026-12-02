@@ -16,7 +16,7 @@ type ExpenseCategory =
 type PaymentMethod = "Cash" | "UPI" | "Card" | "Bank Transfer";
 
 type Expense = {
-  id: number;
+  id: string;
   title: string;
   category: ExpenseCategory;
   amount: number;
@@ -25,9 +25,9 @@ type Expense = {
   paidTo: string;
 };
 
-type Restaurant = { id: number; name: string; is_active: boolean };
+type Restaurant = { id: string; name: string; is_active: boolean };
 type ApiExpense = {
-  id: number;
+  id: string;
   title: string;
   category: ExpenseCategory;
   amount: string;
@@ -83,12 +83,12 @@ const today = () => {
 
 export default function Expenses() {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [restaurantId, setRestaurantId] = useState<number | null>(null);
+  const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loadingRestaurants, setLoadingRestaurants] = useState(true);
-  const [loadedRestaurantId, setLoadedRestaurantId] = useState<number | null>(null);
+  const [loadedRestaurantId, setLoadedRestaurantId] = useState<string | null>(null);
   const [savingExpense, setSavingExpense] = useState(false);
-  const [deletingExpenseId, setDeletingExpenseId] = useState<number | null>(null);
+  const [deletingExpenseId, setDeletingExpenseId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const [search, setSearch] = useState("");
@@ -265,7 +265,7 @@ export default function Expenses() {
     }
   }
 
-  async function deleteExpense(id: number) {
+  async function deleteExpense(id: string) {
     const confirmed = window.confirm(
       "Are you sure you want to delete this expense?"
     );
@@ -355,7 +355,7 @@ export default function Expenses() {
               disabled={loadingRestaurants || restaurants.length === 0}
               onChange={(event) => {
                 setError("");
-                const selectedId = Number(event.target.value);
+                const selectedId = event.target.value;
                 storeSelectedRestaurantId(selectedId);
                 setRestaurantId(selectedId);
               }}

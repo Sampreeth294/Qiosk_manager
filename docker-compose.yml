@@ -4,8 +4,8 @@
 #   Logs:   docker compose logs -f
 #   Status: docker compose ps
 #
-# Only the web UI is published, on 127.0.0.1 by default (A1_HTTP_BIND).
-# Databases are reachable only on the internal Docker network. A1 connects
+# Published ports are bound to 127.0.0.1 by default (UI: A1_HTTP_BIND).
+# MongoDB is the only database; it runs as a single-node replica set. A1 connects
 # OUT to Azure over HTTPS; nothing here accepts connections from A2.
 
 name: qiosk-a1
@@ -16,7 +16,7 @@ x-logging: &logging
     max-size: "10m"
     max-file: "5"
 
-# Only the "backend" service builds this image; worker and db-backup reuse it
+# Only the "backend" service builds this image; the worker reuses it
 # (several services building the same tag in parallel collide on export).
 x-backend: &backend
   image: qiosk-a1-backend:latest
@@ -28,29 +28,11 @@ x-backend: &backend
   logging: *logging
 
 x-backend-env: &backend-env
-  DB_HOST: db
-  DB_PORT: "5432"
   REDIS_URL: redis://redis:6379/0
-  MONGO_URI: mongodb://mongo:27017/
-  BACKUP_DIR: /backups/postgres
+  # Single-node replica set; directConnection skips member-hostname discovery.
+  MONGO_URI: mongodb://mongo:27017/?directConnection=true
 
 services:
-  db:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_DB: ${DB_NAME:?set DB_NAME in .env}
-      POSTGRES_USER: ${DB_USER:?set DB_USER in .env}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    restart: unless-stopped
-    logging: *logging
-
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
@@ -64,13 +46,21 @@ services:
 
   mongo:
     image: mongo:8.0
+    # Replica set "rs0" (one member): required for multi-document transactions.
+    command: ["--replSet", "rs0", "--bind_ip_all"]
     volumes:
       - mongodata:/data/db
+    ports:
+      # Localhost only (tools / tests on this laptop). Never bind publicly.
+      - "127.0.0.1:${MONGO_HOST_PORT:-27017}:27017"
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 15s
-      timeout: 5s
-      retries: 10
+      # Initiates the replica set on first start, then reports healthy only
+      # once this node is a writable primary.
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status() } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}) }; quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
     restart: unless-stopped
     logging: *logging
 
@@ -83,7 +73,6 @@ services:
       <<: *backend-env
       RUN_MIGRATIONS: "1"
     depends_on:
-      db: { condition: service_healthy }
       redis: { condition: service_healthy }
       mongo: { condition: service_healthy }
     ports:
@@ -129,25 +118,12 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  db-backup:
-    <<: *backend
-    command: ["/scripts/db-backup-loop.sh"]
-    environment:
-      <<: *backend-env
-      MONGO_ENABLED: "false"
-      RUN_MIGRATIONS: "0"
-    volumes:
-      - ./backups:/backups
-      - ./scripts:/scripts:ro
-    depends_on:
-      backend: { condition: service_healthy }
-
   mongo-backup:
     image: mongo:8.0
     entrypoint: ["/scripts/mongo-backup.sh", "--loop"]
     environment:
-      MONGO_URI: mongodb://mongo:27017/
-      MONGO_DB_NAME: ${MONGO_DB_NAME:-qiosk_canteen_db}
+      MONGO_URI: mongodb://mongo:27017/?directConnection=true
+      MONGO_DB_NAME: ${MONGO_DB_NAME:-qiosk}
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-21600}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
       BACKUP_KEEP_MIN: ${BACKUP_KEEP_MIN:-5}
@@ -160,5 +136,4 @@ services:
     logging: *logging
 
 volumes:
-  pgdata:
   mongodata:

@@ -13,6 +13,7 @@ from .inventory_serializers import (
     StockChangeSerializer,
     StockMovementSerializer,
 )
+from .ids import is_object_id, to_object_id
 from .models import (
     Ingredient,
     PurchaseOrder,
@@ -57,21 +58,21 @@ def _restaurant_queryset(user):
 def _restaurant_filter(request, queryset, lookup="restaurant_id"):
     restaurant_id = request.query_params.get("restaurant_id")
     if restaurant_id:
-        if not restaurant_id.isdigit():
+        if not is_object_id(restaurant_id):
             return queryset.none(), Response(
-                {"detail": "restaurant_id must be a positive integer."},
+                {"detail": "restaurant_id must be a valid id."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if not has_restaurant_role(
             request.user,
-            int(restaurant_id),
+            to_object_id(restaurant_id),
             OPERATIONAL_ROLES,
         ):
             return queryset.none(), Response(
                 {"detail": "You do not have access to this restaurant."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        queryset = queryset.filter(**{lookup: int(restaurant_id)})
+        queryset = queryset.filter(**{lookup: to_object_id(restaurant_id)})
     else:
         queryset = queryset.filter(
             **{f"{lookup}__in": _restaurant_queryset(request.user)}
@@ -347,12 +348,12 @@ def stock_movement_list(request):
         return error
     ingredient_id = request.query_params.get("ingredient_id")
     if ingredient_id:
-        if not ingredient_id.isdigit():
+        if not is_object_id(ingredient_id):
             return Response(
-                {"detail": "ingredient_id must be a positive integer."},
+                {"detail": "ingredient_id must be a valid id."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        movements = movements.filter(ingredient_id=int(ingredient_id))
+        movements = movements.filter(ingredient_id=to_object_id(ingredient_id))
     return Response(StockMovementSerializer(movements, many=True).data)
 
 

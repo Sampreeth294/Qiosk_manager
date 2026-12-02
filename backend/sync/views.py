@@ -1,4 +1,3 @@
-from django.db import connection
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, BasePermission
@@ -7,7 +6,7 @@ from rest_framework.response import Response
 from core.models import RestaurantMembership
 
 from .models import SyncOperation
-from .monitoring import full_status
+from .monitoring import full_status, ping_database
 from .worker import retry_operations
 
 
@@ -32,8 +31,7 @@ class IsServerAdmin(BasePermission):
 def liveness(request):
     """Cheap container health check: process up + database reachable."""
     try:
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT 1")
+        ping_database()
         return Response({"status": "ok"})
     except Exception:
         return Response({"status": "database_unavailable"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)

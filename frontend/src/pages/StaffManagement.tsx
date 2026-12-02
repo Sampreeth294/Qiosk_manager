@@ -2,10 +2,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import { apiRequest } from "../api/apiClient";
 
 type Role = "OWNER" | "MANAGER" | "STAFF";
-type Restaurant = { id: number; name: string };
+type Restaurant = { id: string; name: string };
 type Membership = {
-  membership_id: number;
-  user_id: number;
+  membership_id: string;
+  user_id: string;
   username: string;
   email: string;
   role: Role;
@@ -16,15 +16,15 @@ type UserList = { actor_role: Role | null; memberships: Membership[] };
 
 export default function StaffManagement() {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [restaurantId, setRestaurantId] = useState<number | null>(null);
+  const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [actorRole, setActorRole] = useState<Role | null>(null);
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"STAFF" | "MANAGER">("STAFF");
   const [loading, setLoading] = useState(true);
-  const [loadedRestaurantId, setLoadedRestaurantId] = useState<number | null>(null);
-  const [busyMembershipId, setBusyMembershipId] = useState<number | null>(null);
+  const [loadedRestaurantId, setLoadedRestaurantId] = useState<string | null>(null);
+  const [busyMembershipId, setBusyMembershipId] = useState<string | null>(null);
   const [sendingInvite, setSendingInvite] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -133,7 +133,7 @@ export default function StaffManagement() {
             disabled={loading || restaurants.length === 0}
             onChange={(event) => {
               setError("");
-              setRestaurantId(Number(event.target.value));
+              setRestaurantId(event.target.value);
             }}
             className="mt-2 block min-w-56 rounded-xl border border-slate-300 bg-white px-4 py-3"
           >

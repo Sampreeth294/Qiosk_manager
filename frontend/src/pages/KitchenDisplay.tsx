@@ -20,7 +20,7 @@ type Filter =
   | "Completed";
 
 type ApiOrderItem = {
-  id?: number;
+  id?: string;
   item_name?: string;
   menu_item_name?: string;
   name?: string;
@@ -29,10 +29,10 @@ type ApiOrderItem = {
 };
 
 type ApiOrder = {
-  id: number;
+  id: string;
   order_number: string;
   display_order_number: string | null;
-  restaurant?: number;
+  restaurant?: string;
   restaurant_name?: string;
   order_type: "DINE_IN" | "TAKEAWAY" | string;
   table_number?: string | number | null;
@@ -41,10 +41,10 @@ type ApiOrder = {
   created_at: string;
   updated_at?: string;
 };
-type Restaurant = { id: number; name: string; is_active: boolean };
+type Restaurant = { id: string; name: string; is_active: boolean };
 
 type KitchenOrder = {
-  id: number;
+  id: string;
   orderNumber: string;
   customer: string;
   items: { name: string; quantity: number; note?: string }[];
@@ -113,14 +113,14 @@ function mapOrder(order: ApiOrder): KitchenOrder {
 
 export default function KitchenDisplay() {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [restaurantId, setRestaurantId] = useState<number | null>(null);
+  const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [orders, setOrders] = useState<KitchenOrder[]>([]);
   const [filter, setFilter] = useState<Filter>("All");
   const [search, setSearch] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [updatingIds, setUpdatingIds] = useState<number[]>([]);
+  const [updatingIds, setUpdatingIds] = useState<string[]>([]);
   const [wsConnected, setWsConnected] = useState(false);
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   const requestId = useRef(0);
@@ -363,7 +363,7 @@ useEffect(() => {
                 value={restaurantId ?? ""}
                 disabled={restaurants.length === 0}
                 onChange={(event) => {
-                  const selectedId = Number(event.target.value);
+                  const selectedId = event.target.value;
                   requestId.current += 1;
                   setOrders([]);
                   setLoading(true);

@@ -4,21 +4,21 @@ import { chooseRestaurantId, storeSelectedRestaurantId } from "../api/restaurant
 
 type OrderStatus = "PENDING" | "CONFIRMED" | "PREPARING" | "READY" | "COMPLETED" | "CANCELLED";
 type StatusFilter = "All" | OrderStatus;
-type Restaurant = { id: number; name: string; is_active: boolean };
+type Restaurant = { id: string; name: string; is_active: boolean };
 type ApiOrder = {
-  id: number;
+  id: string;
   order_number: string;
   display_order_number: string | null;
-  restaurant: number;
+  restaurant: string;
   order_type: "DINE_IN" | "TAKEAWAY";
   table_number: string;
   status: OrderStatus;
   total_amount: string;
-  items: { id: number; item_name: string; quantity: number; unit_price: string }[];
+  items: { id: string; item_name: string; quantity: number; unit_price: string }[];
   created_at: string;
 };
 type Order = {
-  id: number;
+  id: string;
   displayId: string;
   items: string[];
   total: number;
@@ -80,12 +80,12 @@ function mapOrder(order: ApiOrder): Order {
 
 function Orders() {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [restaurantId, setRestaurantId] = useState<number | null>(null);
+  const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [activeFilter, setActiveFilter] = useState<StatusFilter>("All");
   const [search, setSearch] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [loadedRestaurantId, setLoadedRestaurantId] = useState<number | null>(null);
+  const [loadedRestaurantId, setLoadedRestaurantId] = useState<string | null>(null);
   const [loadingRestaurants, setLoadingRestaurants] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState("");
@@ -183,7 +183,7 @@ function Orders() {
             disabled={loadingRestaurants || restaurants.length === 0}
             onChange={(event) => {
               setError("");
-              const selectedId = Number(event.target.value);
+              const selectedId = event.target.value;
               storeSelectedRestaurantId(selectedId);
               setRestaurantId(selectedId);
             }}

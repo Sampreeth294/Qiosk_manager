@@ -7,13 +7,13 @@ import {
 } from "../api/restaurantSelection";
 
 type VotingRestaurant = {
-  id: number;
+  id: string;
   name: string;
   is_active?: boolean;
 };
 
 type AdminVotingOption = {
-  id: number;
+  id: string;
   name: string;
   category: string;
   description: string;
@@ -53,7 +53,7 @@ function mapAdminOptions(options: AdminVotingOption[]): CandidateDish[] {
 }
 
 export type CandidateDish = {
-  id: number;
+  id: string;
   name: string;
   category: string;
   description: string;
@@ -67,7 +67,7 @@ export type CandidateDish = {
 // Seed candidate dishes for Tomorrow's Menu Poll at RV College of Engineering
 export const defaultCandidateDishes: CandidateDish[] = [
   {
-    id: 1,
+    id: "seed-1",
     name: "Crispy Masala Dosa",
     category: "South Indian Breakfast",
     description: "Golden crispy rice crepe smeared with red chutney and spiced potato masala, served with coconut chutney & sambar.",
@@ -78,7 +78,7 @@ export const defaultCandidateDishes: CandidateDish[] = [
     approvedForTomorrow: true,
   },
   {
-    id: 2,
+    id: "seed-2",
     name: "Karnataka Bisi Bele Bath",
     category: "Lunch Specials",
     description: "Traditional hot lentil rice cooked with garden vegetables, tamarind, and aromatic spices with boondi topping.",
@@ -89,7 +89,7 @@ export const defaultCandidateDishes: CandidateDish[] = [
     approvedForTomorrow: true,
   },
   {
-    id: 3,
+    id: "seed-3",
     name: "Crispy Mysore Bhajji (4 pcs)",
     category: "Evening Snacks",
     description: "Deep-fried golden flour dumplings, fluffy inside and crispy outside, served with spicy coconut chutney.",
@@ -100,7 +100,7 @@ export const defaultCandidateDishes: CandidateDish[] = [
     approvedForTomorrow: true,
   },
   {
-    id: 4,
+    id: "seed-4",
     name: "Special Pani Puri (6 pcs)",
     category: "Chaat Counter",
     description: "Crispy puffed puris loaded with spiced chickpea-potato mash, dunked in zesty mint water and sweet tamarind sauce.",
@@ -111,7 +111,7 @@ export const defaultCandidateDishes: CandidateDish[] = [
     approvedForTomorrow: true,
   },
   {
-    id: 5,
+    id: "seed-5",
     name: "Refreshing Curd Rice",
     category: "Lunch Specials",
     description: "Cooling seasoned curd rice tempered with mustard seeds, curry leaves, pomegranate pearls, and green chilies.",
@@ -122,7 +122,7 @@ export const defaultCandidateDishes: CandidateDish[] = [
     approvedForTomorrow: false,
   },
   {
-    id: 6,
+    id: "seed-6",
     name: "Button Idli Vada Combo",
     category: "South Indian Breakfast",
     description: "Steamed fluffy rice cakes and crunchy medu vada served piping hot with home-style Karnataka sambar.",
@@ -133,7 +133,7 @@ export const defaultCandidateDishes: CandidateDish[] = [
     approvedForTomorrow: true,
   },
   {
-    id: 7,
+    id: "seed-7",
     name: "Malabar Parotta with Kurma",
     category: "Lunch Specials",
     description: "Flaky layered flatbread served with rich mixed vegetable coconut kurma.",
@@ -144,7 +144,7 @@ export const defaultCandidateDishes: CandidateDish[] = [
     approvedForTomorrow: true,
   },
   {
-    id: 8,
+    id: "seed-8",
     name: "Chow Chow Bath",
     category: "South Indian Breakfast",
     description: "Popular Bangalore duo of savory spicy Kharabath and sweet Kesari bath with cashew nuts.",
@@ -155,7 +155,7 @@ export const defaultCandidateDishes: CandidateDish[] = [
     approvedForTomorrow: false,
   },
   {
-    id: 9,
+    id: "seed-9",
     name: "Crispy Gobi Manchurian",
     category: "Evening Snacks",
     description: "Crispy fried cauliflower florets tossed in tangy soya-garlic-chilli sauce with spring onions.",
@@ -166,7 +166,7 @@ export const defaultCandidateDishes: CandidateDish[] = [
     approvedForTomorrow: true,
   },
   {
-    id: 10,
+    id: "seed-10",
     name: "Ice Cream with Chocolate Fudge",
     category: "Desserts & Shakes",
     description: "Creamy vanilla scoop drizzled with hot rich chocolate fudge sauce and crunchy nuts.",
@@ -196,7 +196,7 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
     return defaultCandidateDishes;
   });
 
-  const [userVotes, setUserVotes] = useState<Record<number, "LIKE" | "DISLIKE">>(() => {
+  const [userVotes, setUserVotes] = useState<Record<string, "LIKE" | "DISLIKE">>(() => {
     const saved = localStorage.getItem("rvce_user_voted_map");
     if (saved) {
       try {
@@ -212,7 +212,7 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
   const [search, setSearch] = useState("");
   const [saveNotice, setSaveNotice] = useState("");
   const [restaurants, setRestaurants] = useState<VotingRestaurant[]>([]);
-  const [restaurantId, setRestaurantId] = useState<number | null>(null);
+  const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [adminPoll, setAdminPoll] = useState<AdminVotingPoll | null>(null);
   const [adminLoading, setAdminLoading] = useState(management);
   const [adminError, setAdminError] = useState("");
@@ -317,7 +317,7 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
   }, [dishes, activeCategory, search]);
 
   // Student voting handler
-  const handleVote = (dishId: number, sentiment: "LIKE" | "DISLIKE") => {
+  const handleVote = (dishId: string, sentiment: "LIKE" | "DISLIKE") => {
     const previousVote = userVotes[dishId];
 
     setDishes((prev) =>
@@ -363,7 +363,7 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
   };
 
   // Admin toggle "Approved for tomorrow"
-  const toggleTomorrowApproval = (dishId: number) => {
+  const toggleTomorrowApproval = (dishId: string) => {
     setDishes((prev) =>
       prev.map((d) =>
         d.id === dishId ? { ...d, approvedForTomorrow: !d.approvedForTomorrow } : d,
@@ -443,7 +443,7 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
                   value={restaurantId ?? ""}
                   disabled={!restaurants.length}
                   onChange={(event) => {
-                    const selectedId = Number(event.target.value);
+                    const selectedId = event.target.value;
                     storeSelectedRestaurantId(selectedId);
                     setAdminLoading(true);
                     setAdminError("");

@@ -1,10 +1,10 @@
 """
 Recording business events into the persistent outbox.
 
-`record_event` MUST run inside the same database transaction as the
-business write it describes. Request handling runs with ATOMIC_REQUESTS,
-so every API write and its SyncOperation row commit together; if either
-fails, both roll back.
+`record_event` MUST run inside the same MongoDB transaction as the business
+write it describes. core.mongo_transactions.MongoTransactionMiddleware wraps
+every API write in one, so a business write and its SyncOperation commit
+together; if either fails, both roll back.
 """
 import json
 import logging
@@ -12,10 +12,12 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from uuid import UUID
 
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import F
 from django.db.models.fields.files import FieldFile
 from django.utils import timezone
+
+from core.mongo_transactions import in_transaction
 
 from . import conf
 from .envelope import SCHEMA_VERSION, require_valid
@@ -74,7 +76,7 @@ def _next_version(entity_type, entity_id):
 
 def record_event(*, event_type, entity_type, entity_id, operation_type, payload):
     """Persist one outbound event. Returns the SyncOperation."""
-    if not connection.in_atomic_block:
+    if not in_transaction():
         logger.debug(
             "record_event(%s) called outside a transaction; the business write "
             "and its sync event are not atomic.",

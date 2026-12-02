@@ -4,6 +4,7 @@ from urllib.parse import parse_qs
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
+from .ids import is_object_id, to_object_id
 from .models import Restaurant, RestaurantMembership
 
 
@@ -44,12 +45,12 @@ class OrderConsumer(AsyncJsonWebsocketConsumer):
             user is None
             or not user.is_authenticated
             or len(restaurant_ids) != 1
-            or not restaurant_ids[0].isdigit()
+            or not is_object_id(restaurant_ids[0])
         ):
             await self.close(code=4401)
             return
 
-        self.restaurant_id = int(restaurant_ids[0])
+        self.restaurant_id = to_object_id(restaurant_ids[0])
         if not await _can_access_orders(user, self.restaurant_id):
             await self.close(code=4403)
             return
@@ -91,7 +92,7 @@ class OrderConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=4403)
             return
         order = event["data"].get("order", {})
-        if order.get("restaurant") != self.restaurant_id:
+        if str(order.get("restaurant")) != str(self.restaurant_id):
             logger.warning(
                 "Rejected mismatched order event for restaurant %s",
                 self.restaurant_id,
@@ -108,13 +109,13 @@ class PublicOrderConsumer(AsyncJsonWebsocketConsumer):
         restaurant_ids = query.get("restaurant_id", [])
         if (
             len(restaurant_ids) != 1
-            or not restaurant_ids[0].isdigit()
-            or not await _is_active_restaurant(int(restaurant_ids[0]))
+            or not is_object_id(restaurant_ids[0])
+            or not await _is_active_restaurant(to_object_id(restaurant_ids[0]))
         ):
             await self.close(code=4403)
             return
 
-        self.restaurant_id = int(restaurant_ids[0])
+        self.restaurant_id = to_object_id(restaurant_ids[0])
         self.group_name = f"orders_restaurant_{self.restaurant_id}"
         try:
             await self.channel_layer.group_add(

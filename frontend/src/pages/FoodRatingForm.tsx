@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { apiRequest } from "../api/apiClient";
 import { resolveRatingOrderNumber } from "../api/ratingOrderLookup";
 
-type EligibleOrderItem = { order_item_id: number; name: string };
+type EligibleOrderItem = { order_item_id: string; name: string };
 type VerifiedOrder = {
   order_number: string;
   display_order_number: string | null;
@@ -27,7 +27,7 @@ export default function FoodRatingForm() {
       : initialPrivateOrderNumber;
   const [orderNumber, setOrderNumber] = useState(initialOrderNumber);
   const [verifiedOrder, setVerifiedOrder] = useState<VerifiedOrder | null>(null);
-  const [selectedItem, setSelectedItem] = useState<number | null>(null);
+  const [selectedItem, setSelectedItem] = useState<string | null>(null);
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
@@ -194,7 +194,7 @@ export default function FoodRatingForm() {
               <select
                 value={selectedItem ?? ""}
                 onChange={(event) => {
-                  setSelectedItem(Number(event.target.value));
+                  setSelectedItem(event.target.value);
                   setRating(0);
                   setComment("");
                 }}

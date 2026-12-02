@@ -63,7 +63,7 @@ def check_internet(timeout=3):
 
 def _update_state(**fields):
     SyncState.load()
-    SyncState.objects.filter(pk=1).update(**fields)
+    SyncState.objects.filter(key="default").update(**fields)
 
 
 def _update_local_device(**fields):
@@ -103,22 +103,31 @@ class SyncWorker:
 
     # ---------------------------------------------------------------- claim
     def eligible_ids(self, limit):
+        """Oldest due PENDING ops that are the head (lowest unsynced version)
+        of their entity, so versions of one entity are delivered in order."""
         now = timezone.now()
-        heads = (
-            SyncOperation.objects.filter(status__in=UNSYNCED)
-            .values("entity_type", "entity_id")
-            .annotate(head=Min("id"))
-            .values_list("head", flat=True)
-        )
-        return list(
-            SyncOperation.objects.filter(
-                id__in=heads,
-                status=S.PENDING,
+        heads = {
+            (entity_type, entity_id): version
+            for entity_type, entity_id, version in (
+                SyncOperation.objects.filter(status__in=UNSYNCED)
+                .values("entity_type", "entity_id")
+                .annotate(head=Min("entity_version"))
+                .values_list("entity_type", "entity_id", "head")
             )
+        }
+        candidates = (
+            SyncOperation.objects.filter(status=S.PENDING)
             .filter(Q(next_attempt_at__isnull=True) | Q(next_attempt_at__lte=now))
-            .order_by("id")
-            .values_list("id", flat=True)[:limit]
+            .order_by("occurred_at", "id")
+            .values_list("id", "entity_type", "entity_id", "entity_version")[: limit * 5]
         )
+        eligible = []
+        for op_id, entity_type, entity_id, version in candidates:
+            if heads.get((entity_type, entity_id)) == version:
+                eligible.append(op_id)
+                if len(eligible) >= limit:
+                    break
+        return eligible
 
     def claim(self, limit):
         lease_until = timezone.now() + timedelta(seconds=conf.lease_seconds())
@@ -134,7 +143,7 @@ class SyncWorker:
             )
             if won:
                 claimed.append(op_id)
-        return list(SyncOperation.objects.filter(pk__in=claimed).order_by("id"))
+        return list(SyncOperation.objects.filter(pk__in=claimed).order_by("occurred_at", "id"))
 
     def _mine(self, op):
         return SyncOperation.objects.filter(pk=op.pk, status=S.PROCESSING, locked_by=self.worker_id)

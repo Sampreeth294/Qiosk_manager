@@ -1,10 +1,10 @@
 export type AuthUser = {
-  id: number;
+  id: string;
   username: string;
   is_staff: boolean;
   is_superuser: boolean;
   restaurants: {
-    id: number;
+    id: string;
     name: string;
     role: "OWNER" | "STAFF" | "MANAGER";
   }[];

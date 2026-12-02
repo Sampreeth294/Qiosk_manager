@@ -8,37 +8,37 @@ import {
 } from "../api/restaurantSelection";
 
 interface Restaurant {
-  id: number;
+  id: string;
   name: string;
   is_active: boolean;
 }
 
 interface Category {
-  id: number;
+  id: string;
   name: string;
-  restaurant: number;
+  restaurant: string;
 }
 
 interface MenuItem {
-  id: number;
+  id: string;
   name: string;
   description: string;
   price: string;
   image_url?: string | null;
-  category: number;
+  category: string;
   is_active: boolean;
 }
 
 function Menu() {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [selectedRestaurantId, setSelectedRestaurantId] = useState<number | null>(null);
+  const [selectedRestaurantId, setSelectedRestaurantId] = useState<string | null>(null);
   const [items, setItems] = useState<MenuItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [updatingAvailability, setUpdatingAvailability] =
-    useState<number | null>(null);
+    useState<string | null>(null);
 
   const [showForm, setShowForm] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
@@ -116,7 +116,7 @@ function Menu() {
   }
 
   // Find a category name from its ID.
-  function getCategoryName(id: number): string {
+  function getCategoryName(id: string): string {
     const category = categories.find((item) => item.id === id);
 
     return category?.name ?? "Unknown category";
@@ -315,7 +315,7 @@ function Menu() {
             aria-label="Select restaurant menu"
             value={selectedRestaurantId ?? ""}
             onChange={(event) => {
-              const nextRestaurantId = Number(event.target.value);
+              const nextRestaurantId = event.target.value;
               storeSelectedRestaurantId(nextRestaurantId);
               setSelectedRestaurantId(nextRestaurantId);
               if (showForm) handleCancel();

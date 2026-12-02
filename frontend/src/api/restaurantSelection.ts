@@ -1,21 +1,27 @@
 const STORAGE_KEY = "qiosk-selected-restaurant";
 
+/** MongoDB ObjectId: 24 hexadecimal characters. */
+const OBJECT_ID = /^[0-9a-f]{24}$/i;
+
 type RestaurantOption = {
-  id: number;
+  id: string;
   is_active?: boolean;
 };
 
-export function getSelectedRestaurantId(): number | null {
+export function isObjectId(value: unknown): value is string {
+  return typeof value === "string" && OBJECT_ID.test(value);
+}
+
+export function getSelectedRestaurantId(): string | null {
   const stored = window.localStorage.getItem(STORAGE_KEY);
-  if (!stored || !/^\d+$/.test(stored)) return null;
-  const parsed = Number(stored);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  // Ids from before the MongoDB switch were numbers; ignore them.
+  return isObjectId(stored) ? stored : null;
 }
 
 export function chooseRestaurantId(
   restaurants: RestaurantOption[],
-  currentId?: number | null,
-): number | null {
+  currentId?: string | null,
+): string | null {
   const active = restaurants.filter((restaurant) => restaurant.is_active !== false);
   const preferredId = getSelectedRestaurantId();
   if (preferredId && active.some((restaurant) => restaurant.id === preferredId)) {
@@ -27,6 +33,6 @@ export function chooseRestaurantId(
   return active[0]?.id ?? null;
 }
 
-export function storeSelectedRestaurantId(restaurantId: number): void {
-  window.localStorage.setItem(STORAGE_KEY, String(restaurantId));
+export function storeSelectedRestaurantId(restaurantId: string): void {
+  window.localStorage.setItem(STORAGE_KEY, restaurantId);
 }

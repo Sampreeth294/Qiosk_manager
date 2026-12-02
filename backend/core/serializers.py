@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
+from .mongo_transactions import lock
 from .models import (
     Expense,
     Restaurant,
@@ -295,9 +296,10 @@ class OrderCreateSerializer(serializers.ModelSerializer):
 
     def _create_order(self, validated_data):
         items_data = validated_data.pop("items")
-        restaurant = Restaurant.objects.select_for_update().get(
-            pk=validated_data["restaurant"].pk,
-        )
+        restaurant = Restaurant.objects.get(pk=validated_data["restaurant"].pk)
+        # Concurrent orders for one restaurant take turns, so two orders can
+        # never be given the same daily display number.
+        lock(f"order-number:{restaurant.pk}")
         setting_timezone = RestaurantSetting.objects.filter(
             restaurant=restaurant,
         ).values_list("timezone", flat=True).first()

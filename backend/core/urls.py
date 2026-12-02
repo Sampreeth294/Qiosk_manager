@@ -1,5 +1,9 @@
 
-from django.urls import path
+from django.urls import path, register_converter
+
+from .ids import ObjectIdConverter
+
+register_converter(ObjectIdConverter, "oid")
 
 from .auth_views import (
     current_user_view,
@@ -67,7 +71,7 @@ urlpatterns = [
     path("auth/password/reset/confirm/", password_reset_confirm_view, name="password_reset_confirm"),
     path("auth/invitations/accept/", invitation_accept_view, name="invitation_accept"),
     path("users/", restaurant_users_view, name="restaurant_users"),
-    path("users/<int:membership_id>/", restaurant_user_detail_view, name="restaurant_user_detail"),
+    path("users/<oid:membership_id>/", restaurant_user_detail_view, name="restaurant_user_detail"),
     path(
         "health-check/",
         health_check,
@@ -104,7 +108,7 @@ urlpatterns = [
         name="create_restaurant",
     ),
     path(
-        "restaurants/<int:pk>/update/",
+        "restaurants/<oid:pk>/update/",
         update_restaurant,
         name="update_restaurant",
     ),
@@ -114,14 +118,14 @@ urlpatterns = [
         name="analytics_summary",
     ),
     path("expenses/", expense_list, name="expense_list"),
-    path("expenses/<int:pk>/", expense_detail, name="expense_detail"),
+    path("expenses/<oid:pk>/", expense_detail, name="expense_detail"),
     path(
         "settings/",
         restaurant_settings_view,
         name="restaurant_settings",
     ),
     path(
-        "settings/<int:restaurant_id>/",
+        "settings/<oid:restaurant_id>/",
         restaurant_settings_view,
         name="restaurant_settings_by_id",
     ),
@@ -131,7 +135,7 @@ urlpatterns = [
         name="restaurant_notifications",
     ),
     path(
-        "notifications/<int:notification_id>/",
+        "notifications/<oid:notification_id>/",
         restaurant_notifications_view,
         name="mark_notification_read",
     ),
@@ -147,7 +151,7 @@ urlpatterns = [
         name="create_category",
     ),
     path(
-        "categories/<int:pk>/update/",
+        "categories/<oid:pk>/update/",
         update_category,
         name="update_category",
     ),
@@ -164,7 +168,7 @@ urlpatterns = [
         name="create_menu_item",
     ),
     path(
-        "menu-items/<int:pk>/update/",
+        "menu-items/<oid:pk>/update/",
         update_menu_item,
         name="update_menu_item",
     ),
@@ -172,7 +176,7 @@ urlpatterns = [
     path("orders/", order_list, name="order_list"),
     path("orders/create/", create_order, name="create_order"),
     path(
-    "orders/<int:pk>/status/",
+    "orders/<oid:pk>/status/",
     update_order_status,
     name="update_order_status",
 ),
@@ -197,22 +201,22 @@ path(
         name="ingredient_list",
     ),
     path(
-        "inventory/ingredients/<int:pk>/",
+        "inventory/ingredients/<oid:pk>/",
         ingredient_detail,
         name="ingredient_detail",
     ),
     path(
-        "inventory/ingredients/<int:pk>/receive/",
+        "inventory/ingredients/<oid:pk>/receive/",
         receive_stock,
         name="receive_stock",
     ),
     path(
-        "inventory/ingredients/<int:pk>/adjust/",
+        "inventory/ingredients/<oid:pk>/adjust/",
         adjust_stock,
         name="adjust_stock",
     ),
     path(
-        "inventory/ingredients/<int:pk>/wastage/",
+        "inventory/ingredients/<oid:pk>/wastage/",
         record_wastage,
         name="record_wastage",
     ),
@@ -232,7 +236,7 @@ path(
         name="supplier_list",
     ),
     path(
-        "suppliers/<int:pk>/",
+        "suppliers/<oid:pk>/",
         supplier_detail,
         name="supplier_detail",
     ),
@@ -242,12 +246,12 @@ path(
         name="purchase_order_list",
     ),
     path(
-        "purchase-orders/lines/<int:pk>/receive/",
+        "purchase-orders/lines/<oid:pk>/receive/",
         receive_purchase_order_line,
         name="receive_purchase_order_line",
     ),
     path(
-        "purchase-orders/<int:pk>/",
+        "purchase-orders/<oid:pk>/",
         purchase_order_detail,
         name="purchase_order_detail",
     ),

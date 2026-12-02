@@ -3,6 +3,7 @@ from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
+from .ids import is_object_id, to_object_id
 from .models import Expense, Restaurant, RestaurantMembership
 from .restaurant_permissions import accessible_restaurant_ids, has_restaurant_role
 from .serializers import ExpenseSerializer
@@ -21,13 +22,13 @@ def expense_list(request):
         if request.method == "GET"
         else request.data.get("restaurant_id")
     )
-    if not restaurant_id or not str(restaurant_id).isdigit():
+    if not restaurant_id or not is_object_id(str(restaurant_id)):
         return Response(
             {"detail": "A valid restaurant_id is required."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    restaurant = get_object_or_404(Restaurant, pk=int(restaurant_id))
+    restaurant = get_object_or_404(Restaurant, pk=to_object_id(restaurant_id))
     if not has_restaurant_role(request.user, restaurant.pk, MANAGER_ROLES):
         return Response(
             {"detail": "Manager access is required for this restaurant."},

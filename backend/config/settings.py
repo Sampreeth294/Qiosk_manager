@@ -76,9 +76,12 @@ DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@qiosk.local")
 # Application definition
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
-    'django.contrib.auth',
-    'django.contrib.contenttypes',
+    # MongoDB-aware makemigrations/migrate commands; must come first.
+    'django_mongodb_backend',
+    # Django contrib apps re-configured to use ObjectId primary keys.
+    'config.apps.MongoAdminConfig',
+    'config.apps.MongoAuthConfig',
+    'config.apps.MongoContentTypesConfig',
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
@@ -98,6 +101,10 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    # Last: wraps only the view, so a business write and its sync event
+    # commit in one MongoDB transaction (replaces ATOMIC_REQUESTS, which is a
+    # no-op on MongoDB).
+    'core.mongo_transactions.MongoTransactionMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -135,37 +142,31 @@ CHANNEL_LAYERS = {
 # Database
 # https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-DB_NAME = os.getenv("DB_NAME")
-DB_USER = os.getenv("DB_USER")
-DB_PASSWORD = os.getenv("DB_PASSWORD")
-DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_PORT = os.getenv("DB_PORT", "5432")
+# MongoDB is the only database (business data, users, sessions, sync queue).
+# It MUST run as a replica set: multi-document transactions need one.
+MONGO_URI = os.getenv("MONGO_URI", "mongodb://127.0.0.1:27017/?directConnection=true")
+MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "qiosk")
 
-if not DB_NAME or not DB_USER or not DB_PASSWORD:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": os.getenv("SQLITE_PATH", str(BASE_DIR / "db.sqlite3")),
-            # Business write + sync outbox row commit together per request.
-            "ATOMIC_REQUESTS": True,
-            "OPTIONS": {"timeout": 20},
-        }
+DATABASES = {
+    "default": {
+        "ENGINE": "django_mongodb_backend",
+        "HOST": MONGO_URI,
+        "NAME": MONGO_DB_NAME,
+        "OPTIONS": {
+            "serverSelectionTimeoutMS": int(os.getenv("MONGO_TIMEOUT_MS", "5000")),
+            "retryWrites": True,
+        },
     }
-else:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": DB_NAME,
-            "USER": DB_USER,
-            "PASSWORD": DB_PASSWORD,
-            "HOST": DB_HOST,
-            "PORT": DB_PORT,
-            # Business write + sync outbox row commit together per request.
-            "ATOMIC_REQUESTS": True,
-            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
-            "CONN_HEALTH_CHECKS": True,
-        }
-    }
+}
+
+DEFAULT_AUTO_FIELD = "django_mongodb_backend.fields.ObjectIdAutoField"
+
+# Django contrib apps need ObjectId-based migrations of their own.
+MIGRATION_MODULES = {
+    "admin": "mongo_migrations.admin",
+    "auth": "mongo_migrations.auth",
+    "contenttypes": "mongo_migrations.contenttypes",
+}
 
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators

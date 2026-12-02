@@ -5,24 +5,24 @@ import { apiRequest } from "../api/apiClient";
 import { chooseRestaurantId, storeSelectedRestaurantId } from "../api/restaurantSelection";
 
 type InventoryItem = {
-  id: number;
-  restaurant: number;
+  id: string;
+  restaurant: string;
   name: string;
   category: string;
   unit: string;
   current_quantity: string;
   minimum_quantity: string;
   unit_cost: string;
-  supplier: number | null;
+  supplier: string | null;
   supplier_name: string | null;
   sku: string;
   is_active: boolean;
 };
 
-type Restaurant = { id: number; name: string; is_active: boolean };
-type Supplier = { id: number; name: string };
+type Restaurant = { id: string; name: string; is_active: boolean };
+type Supplier = { id: string; name: string };
 type StockMovement = {
-  id: number;
+  id: string;
   ingredient_name: string;
   movement_type: string;
   quantity_delta: string;
@@ -168,7 +168,7 @@ export default function Inventory() {
     setMovements(movementData.slice(0, 8));
   }
 
-  async function updateStock(id: number, amount: number) {
+  async function updateStock(id: string, amount: number) {
     const quantity = window.prompt("Quantity to record:", "1.000");
     if (quantity === null) return;
     const parsedQuantity = Number(quantity);
@@ -237,7 +237,7 @@ export default function Inventory() {
       await apiRequest<InventoryItem>("/inventory/ingredients/", {
         method: "POST",
         body: JSON.stringify({
-          restaurant: Number(restaurantId),
+          restaurant: restaurantId,
           name: newItem.name.trim(),
           category: newItem.category,
           unit: newItem.unit,
@@ -287,7 +287,7 @@ export default function Inventory() {
             aria-label="Select restaurant"
             value={restaurantId}
             onChange={(event) => {
-              const selectedId = Number(event.target.value);
+              const selectedId = event.target.value;
               storeSelectedRestaurantId(selectedId);
               setRestaurantId(String(selectedId));
             }}

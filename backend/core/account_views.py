@@ -31,6 +31,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from .mongo_transactions import lock
+from .ids import is_object_id, to_object_id
 from .models import (
     Restaurant,
     RestaurantInvitation,
@@ -123,7 +125,7 @@ def initial_setup_view(request):
 
     try:
         with transaction.atomic():
-            state, _ = RestaurantSetupState.objects.get_or_create(pk=1)
+            state, _ = RestaurantSetupState.objects.get_or_create(key="default")
             state = RestaurantSetupState.objects.select_for_update().get(pk=state.pk)
             user = get_user_model().objects.create_user(
                 username=username.strip(),
@@ -303,9 +305,9 @@ def invitation_accept_view(request):
 @csrf_protect
 def restaurant_users_view(request):
     restaurant_id = request.query_params.get("restaurant_id") or request.data.get("restaurant_id")
-    if not restaurant_id or not str(restaurant_id).isdigit():
+    if not restaurant_id or not is_object_id(str(restaurant_id)):
         return Response({"detail": "A valid restaurant_id is required."}, status=400)
-    restaurant_id = int(restaurant_id)
+    restaurant_id = to_object_id(restaurant_id)
     if not request.user.is_authenticated:
         return Response({"detail": "Authentication is required."}, status=401)
     manager = has_restaurant_role(request.user, restaurant_id, MANAGER_ROLES)
@@ -449,7 +451,8 @@ def restaurant_user_detail_view(request, membership_id):
         )
         if membership is None:
             return Response({"detail": "Membership not found."}, status=404)
-        Restaurant.objects.select_for_update().filter(pk=membership.restaurant_id).first()
+        # Serialize membership changes per restaurant (e.g. "last owner" check).
+        lock(f"restaurant-members:{membership.restaurant_id}")
         membership = (
             RestaurantMembership.objects.select_for_update()
             .select_related("restaurant", "user")

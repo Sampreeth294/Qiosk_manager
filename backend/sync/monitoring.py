@@ -26,20 +26,29 @@ def _iso(dt):
     return dt.isoformat() if dt else None
 
 
+def ping_database():
+    """Round-trip to the MongoDB server (raises on failure)."""
+    connection.ensure_connection()
+    connection.connection.admin.command("ping")
+
+
 def database_status():
     started = time.perf_counter()
     try:
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT 1")
-            cursor.fetchone()
+        ping_database()
+        latency = round((time.perf_counter() - started) * 1000, 1)
+        hello = connection.connection.admin.command("hello")
         return {
             "connected": True,
-            "engine": connection.vendor,
-            "latency_ms": round((time.perf_counter() - started) * 1000, 1),
-            "atomic_requests": bool(connection.settings_dict.get("ATOMIC_REQUESTS")),
+            "engine": "mongodb",
+            "database": connection.settings_dict["NAME"],
+            "latency_ms": latency,
+            "replica_set": hello.get("setName"),
+            # Multi-document transactions need a replica set.
+            "transactions": bool(hello.get("setName")),
         }
     except Exception as exc:
-        return {"connected": False, "engine": connection.vendor, "error": str(exc)[:300]}
+        return {"connected": False, "engine": "mongodb", "error": str(exc)[:300]}
 
 
 def mongodb_status():
@@ -115,7 +124,7 @@ def sync_summary():
     agg = SyncOperation.objects.aggregate(last_acknowledged=Max("acknowledged_at"))
     oldest_pending = (
         SyncOperation.objects.filter(status__in=[S.PENDING, S.PROCESSING])
-        .order_by("id")
+        .order_by("occurred_at")
         .values_list("created_at", flat=True)
         .first()
     )
@@ -173,6 +182,8 @@ def derive_states(db, internet, state, sync, worker, configured):
     states = []
     if db["connected"]:
         states.append("LOCAL SERVER ONLINE")
+        if not db.get("transactions"):
+            states.append("DATABASE NOT A REPLICA SET")
     else:
         states.append("LOCAL DATABASE DISCONNECTED")
     if not internet["ok"]:

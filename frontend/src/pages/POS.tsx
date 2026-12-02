@@ -8,34 +8,34 @@ import { apiRequest } from "../api/apiClient";
 import { chooseRestaurantId, storeSelectedRestaurantId } from "../api/restaurantSelection";
 
 type Restaurant = {
-  id: number;
+  id: string;
   name: string;
   is_active: boolean;
 };
 
 type MenuCategory = {
-  id: number;
+  id: string;
   name: string;
-  restaurant: number;
+  restaurant: string;
   is_active: boolean;
 };
 
 type MenuItem = {
-  id: number;
+  id: string;
   name: string;
   description?: string;
-  category: number;
+  category: string;
   price: string | number;
   image_url?: string | null;
   is_active: boolean;
 };
 
 type Product = {
-  id: number;
+  id: string;
   name: string;
-  categoryId: number;
+  categoryId: string;
   category: string;
-  restaurantId: number;
+  restaurantId: string;
   price: number;
   imageUrl: string | null;
 };
@@ -48,8 +48,8 @@ type CartItem = {
 type OrderType = "Dine-in" | "Takeaway";
 
 type CreatedOrderItem = {
-  id: number;
-  menu_item: number;
+  id: string;
+  menu_item: string;
   item_name: string;
   unit_price: string | number;
   quantity: number;
@@ -57,10 +57,10 @@ type CreatedOrderItem = {
 };
 
 type CreatedOrder = {
-  id: number;
+  id: string;
   order_number: string;
   display_order_number: string | null;
-  restaurant: number;
+  restaurant: string;
   restaurant_name: string;
   order_type: string;
   table_number: string;
@@ -183,7 +183,7 @@ export default function POS() {
     };
   }, []);
 
-  const selectedRestaurantId = Number(restaurantId);
+  const selectedRestaurantId = restaurantId;
 
   const restaurantCategories = useMemo(() => {
     return categories.filter(
@@ -279,7 +279,7 @@ export default function POS() {
     setReceipt(null);
   }
 
-  function changeQuantity(productId: number, change: number) {
+  function changeQuantity(productId: string, change: number) {
     setCart((previous) =>
       previous
         .map((item) =>
@@ -299,7 +299,7 @@ export default function POS() {
   }
 
   function changeRestaurant(value: string) {
-    storeSelectedRestaurantId(Number(value));
+    storeSelectedRestaurantId(value);
     setRestaurantId(value);
     setCategoryId("All");
     setCart([]);

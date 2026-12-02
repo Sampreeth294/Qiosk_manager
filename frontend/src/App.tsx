@@ -539,7 +539,7 @@ type DashboardStat = {
   page: string;
 };
 type DashboardReport = {
-  restaurant_id: number;
+  restaurant_id: string;
   summary: { revenue: number; orders: number; average_order_value: number; pending_orders: number; completed_orders: number; cancelled_orders: number };
   status_counts: Record<string, number>;
   current_status_counts: Record<string, number>;
@@ -552,17 +552,17 @@ type DashboardReport = {
   expense_summary: { total: number; count: number; by_category: { category: string; total: number; count: number }[] };
 };
 type DashboardOrder = {
-  id: number;
+  id: string;
   order_number: string;
   status: string;
   total_amount: string;
   created_at: string;
 };
-type DashboardRestaurant = { id: number; name: string; is_active: boolean };
+type DashboardRestaurant = { id: string; name: string; is_active: boolean };
 
 function Dashboard({ onNavigate }: DashboardProps) {
   const [restaurants, setRestaurants] = useState<DashboardRestaurant[]>([]);
-  const [restaurantId, setRestaurantId] = useState<number | null>(null);
+  const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [stats, setStats] = useState<DashboardStat[]>([]);
   const [salesSeries, setSalesSeries] = useState<{ label: string; value: number }[]>([]);
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
@@ -879,7 +879,7 @@ function Dashboard({ onNavigate }: DashboardProps) {
                   onChange={(event) => {
                     setDashboardLoading(true);
                     setDashboardError("");
-                    const selectedId = Number(event.target.value);
+                    const selectedId = event.target.value;
                     storeSelectedRestaurantId(selectedId);
                     setRestaurantId(selectedId);
                   }}

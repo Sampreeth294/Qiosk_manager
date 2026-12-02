@@ -1,8 +1,9 @@
+import { isObjectId } from "../api/restaurantSelection";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../api/apiClient";
 
-type Restaurant = { id: number; name: string };
+type Restaurant = { id: string; name: string };
 type DisplayOrder = {
   public_number: string;
   status: "CONFIRMED" | "PREPARING" | "READY";
@@ -22,9 +23,9 @@ const publicStatuses: DisplayOrder["status"][] = [
 
 export default function LiveOrderDisplay() {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [restaurantId, setRestaurantId] = useState<number | null>(() => {
+  const [restaurantId, setRestaurantId] = useState<string | null>(() => {
     const rawId = new URLSearchParams(window.location.search).get("restaurant_id");
-    return rawId && /^\d+$/.test(rawId) ? Number(rawId) : null;
+    return isObjectId(rawId) ? rawId : null;
   });
   const [orders, setOrders] = useState<DisplayOrder[]>([]);
   const [restaurantName, setRestaurantName] = useState("");
@@ -244,7 +245,7 @@ export default function LiveOrderDisplay() {
               value={restaurantId ?? ""}
               onChange={(event) => {
                 setLoading(true);
-                setRestaurantId(Number(event.target.value));
+                setRestaurantId(event.target.value);
               }}
               disabled={!restaurants.length}
             >

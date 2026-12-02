@@ -10,42 +10,42 @@ import { apiRequest } from "../api/apiClient";
 import { rememberRatingOrder } from "../api/ratingOrderLookup";
 
 type Restaurant = {
-  id: number;
+  id: string;
   name: string;
 };
 
 type MenuCategory = {
-  id: number;
+  id: string;
   name: string;
-  restaurant: number;
+  restaurant: string;
   is_active: boolean;
 };
 
 type ApiMenuItem = {
-  id: number;
+  id: string;
   name: string;
   description: string;
-  category: number;
+  category: string;
   price: string | number;
   image_url: string | null;
   is_active: boolean;
 };
 
 type MenuItem = {
-  id: number;
+  id: string;
   name: string;
   category: string;
-  categoryId: number;
+  categoryId: string;
   description: string;
   price: number;
   imageUrl: string | null;
 };
 
 type CreatedOrder = {
-  id: number;
+  id: string;
   order_number: string;
   display_order_number: string | null;
-  restaurant: number;
+  restaurant: string;
   restaurant_name: string;
   order_type: "DINE_IN" | "TAKEAWAY";
   table_number: string;
@@ -53,8 +53,8 @@ type CreatedOrder = {
   payment_status: string;
   total_amount: string | number;
   items: {
-    id: number;
-    menu_item: number;
+    id: string;
+    menu_item: string;
     item_name: string;
     unit_price: string | number;
     quantity: number;
@@ -181,7 +181,7 @@ export default function CustomerOrdering() {
     void Promise.resolve().then(loadCatalog);
   }, [loadCatalog]);
 
-  const selectedRestaurantId = Number(restaurantId);
+  const selectedRestaurantId = restaurantId;
   const restaurantCategories = useMemo(
     () => categories.filter((c) => c.restaurant === selectedRestaurantId),
     [categories, selectedRestaurantId],
@@ -258,7 +258,7 @@ export default function CustomerOrdering() {
     setCheckoutError("");
   }
 
-  function changeQuantity(itemId: number, change: number) {
+  function changeQuantity(itemId: string, change: number) {
     const currentItem = cart.find((cartItem) => cartItem.item.id === itemId);
     if (change > 0 && currentItem && currentItem.quantity >= 99) {
       setCheckoutError("Maximum 99 quantity allowed per item.");
@@ -277,7 +277,7 @@ export default function CustomerOrdering() {
     setCheckoutError("");
   }
 
-  function getItemCartQuantity(itemId: number): number {
+  function getItemCartQuantity(itemId: string): number {
     return cart.find((c) => c.item.id === itemId)?.quantity ?? 0;
   }
 

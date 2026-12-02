@@ -67,7 +67,8 @@ class RestaurantMembership(models.Model):
 
 
 class RestaurantSetupState(models.Model):
-    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    # Singleton row, addressed by key (MongoDB uses ObjectId primary keys).
+    key = models.CharField(max_length=20, unique=True, default="default", editable=False)
     completed_at = models.DateTimeField(blank=True, null=True)
 
     def __str__(self):

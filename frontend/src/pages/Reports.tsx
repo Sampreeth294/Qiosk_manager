@@ -3,9 +3,9 @@ import { apiRequest } from "../api/apiClient";
 import { chooseRestaurantId, storeSelectedRestaurantId } from "../api/restaurantSelection";
 
 type Period = "Today" | "7 Days" | "30 Days";
-type Restaurant = { id: number; name: string; is_active: boolean };
+type Restaurant = { id: string; name: string; is_active: boolean };
 type AnalyticsReport = {
-  restaurant_id: number;
+  restaurant_id: string;
   period: { start_date: string; end_date: string };
   summary: {
     revenue: number;
@@ -55,7 +55,7 @@ function displayStatus(status: string) {
 export default function Reports() {
   const [period, setPeriod] = useState<Period>("7 Days");
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [restaurantId, setRestaurantId] = useState<number | null>(null);
+  const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [report, setReport] = useState<AnalyticsReport | null>(null);
   const [loadingRestaurants, setLoadingRestaurants] = useState(true);
   const [error, setError] = useState("");
@@ -206,7 +206,7 @@ export default function Reports() {
               value={restaurantId ?? ""}
               onChange={(event) => {
                 setError("");
-                const selectedId = Number(event.target.value);
+                const selectedId = event.target.value;
                 storeSelectedRestaurantId(selectedId);
                 setRestaurantId(selectedId);
               }}

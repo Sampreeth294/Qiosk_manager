@@ -23,8 +23,11 @@ from pymongo.errors import ConnectionFailure, PyMongoError
 logger = logging.getLogger(__name__)
 
 MONGO_URI = os.getenv("MONGO_URI", "mongodb://127.0.0.1:27017/")
-MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "qiosk_canteen_db")
-MONGO_ENABLED = os.getenv("MONGO_ENABLED", "true").lower() in {"1", "true", "yes"}
+MONGO_DB_NAME = os.getenv("MONGO_MIRROR_DB_NAME", "qiosk_canteen_db")
+# MongoDB is now the primary database, so this legacy reporting mirror is
+# OFF by default. Set MONGO_MIRROR_ENABLED=true to keep writing the old
+# denormalized collections (orders, menu_items, ...) for external tools.
+MONGO_ENABLED = os.getenv("MONGO_MIRROR_ENABLED", "false").lower() in {"1", "true", "yes"}
 # After a failure, skip Mongo writes for this long instead of blocking every
 # request on a 3s connection timeout while Mongo is down.
 MONGO_RETRY_AFTER_SECONDS = int(os.getenv("MONGO_RETRY_AFTER_SECONDS", "30"))
@@ -62,7 +65,7 @@ def _mirror_write(func):
 
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
-        if connection.in_atomic_block:
+        if getattr(connection, "in_atomic_block_mongo", False):
             def deferred():
                 try:
                     run(*args, **kwargs)
@@ -186,7 +189,7 @@ def mongo_get_orders(restaurant_id: Optional[int] = None, limit: int = 100) -> L
     col = get_collection("orders")
     query = {}
     if restaurant_id:
-        query["restaurant_id"] = int(restaurant_id)
+        query["restaurant_id"] = restaurant_id
     cursor = col.find(query, {"_id": 0}).sort("created_at", pymongo.DESCENDING).limit(limit)
     return list(cursor)
 
@@ -210,7 +213,7 @@ def mongo_get_votes_summary(restaurant_id: Optional[int] = None, target_date: Op
     col = get_collection("menu_votes")
     match = {}
     if restaurant_id:
-        match["restaurant_id"] = int(restaurant_id)
+        match["restaurant_id"] = restaurant_id
     if target_date:
         match["vote_date"] = str(target_date)
 

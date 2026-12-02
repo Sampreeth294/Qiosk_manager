@@ -4,13 +4,13 @@ import { useSearchParams } from "react-router-dom";
 import { apiRequest } from "../api/apiClient";
 
 interface Restaurant {
-  id: number;
+  id: string;
   name: string;
 }
 
 interface Category {
-  id: number;
-  restaurant: number;
+  id: string;
+  restaurant: string;
   name: string;
   description: string;
   is_active: boolean;
@@ -36,7 +36,7 @@ export default function Categories() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [form, setForm] = useState<CategoryForm>(initialForm);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -165,7 +165,7 @@ export default function Categories() {
     setMessage("");
 
     const payload = {
-      restaurant: Number(form.restaurant),
+      restaurant: form.restaurant,
       name: form.name.trim(),
       description: form.description.trim(),
       is_active: form.is_active,
@@ -234,7 +234,7 @@ export default function Categories() {
     }
   }
 
-  function restaurantName(id: number) {
+  function restaurantName(id: string) {
     return (
       restaurants.find((restaurant) => restaurant.id === id)?.name ||
       `Restaurant #${id}`

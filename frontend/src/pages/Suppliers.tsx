@@ -5,8 +5,8 @@ import { apiRequest } from "../api/apiClient";
 import { chooseRestaurantId, storeSelectedRestaurantId } from "../api/restaurantSelection";
 
 type Supplier = {
-  id: number;
-  restaurant: number;
+  id: string;
+  restaurant: string;
   name: string;
   contact_name: string;
   email: string;
@@ -15,7 +15,7 @@ type Supplier = {
   is_active: boolean;
 };
 
-type Restaurant = { id: number; name: string; is_active: boolean };
+type Restaurant = { id: string; name: string; is_active: boolean };
 
 const emptyForm = {
   name: "",
@@ -37,7 +37,7 @@ export default function Suppliers() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [showForm, setShowForm] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(true);
@@ -152,7 +152,7 @@ export default function Suppliers() {
 
     try {
       const payload = {
-        restaurant: Number(restaurantId),
+        restaurant: restaurantId,
         name,
         contact_name: contact,
         email,
@@ -227,7 +227,7 @@ export default function Suppliers() {
             aria-label="Select restaurant"
             value={restaurantId}
             onChange={(event) => {
-              const selectedId = Number(event.target.value);
+              const selectedId = event.target.value;
               storeSelectedRestaurantId(selectedId);
               setRestaurantId(String(selectedId));
             }}
