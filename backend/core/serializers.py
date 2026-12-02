@@ -285,6 +285,15 @@ class OrderCreateSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def create(self, validated_data):
+        # The order, its items and its ORDER_CREATED sync event commit together.
+        from sync.signals import explicit_capture, record_order_event
+
+        with explicit_capture("order"):
+            order = self._create_order(validated_data)
+        record_order_event(order, "ORDER_CREATED", operation_type="CREATE")
+        return order
+
+    def _create_order(self, validated_data):
         items_data = validated_data.pop("items")
         restaurant = Restaurant.objects.select_for_update().get(
             pk=validated_data["restaurant"].pk,

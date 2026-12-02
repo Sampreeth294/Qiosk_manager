@@ -83,6 +83,7 @@ INSTALLED_APPS = [
     'corsheaders',
     'channels',
     'core',
+    'sync',
 ]
 
 MIDDLEWARE = [
@@ -141,7 +142,10 @@ if not DB_NAME or not DB_USER or not DB_PASSWORD:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            "NAME": os.getenv("SQLITE_PATH", str(BASE_DIR / "db.sqlite3")),
+            # Business write + sync outbox row commit together per request.
+            "ATOMIC_REQUESTS": True,
+            "OPTIONS": {"timeout": 20},
         }
     }
 else:
@@ -153,6 +157,10 @@ else:
             "PASSWORD": DB_PASSWORD,
             "HOST": DB_HOST,
             "PORT": DB_PORT,
+            # Business write + sync outbox row commit together per request.
+            "ATOMIC_REQUESTS": True,
+            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+            "CONN_HEALTH_CHECKS": True,
         }
     }
 
@@ -219,3 +227,23 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
 }
+
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "plain"},
+    },
+    "root": {"handlers": ["console"], "level": os.getenv("LOG_LEVEL", "INFO")},
+    "loggers": {
+        "django.db.backends": {"level": "WARNING"},
+    },
+}
+
+# Azure synchronization (Phase 1: A1 main server). See backend/.env.example.
+SYNC_DEVICE_ID = os.getenv("SYNC_DEVICE_ID", "A1")
+SYNC_DEVICE_NAME = os.getenv("SYNC_DEVICE_NAME", "Qiosk Main Server")

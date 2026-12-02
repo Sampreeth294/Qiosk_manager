@@ -169,6 +169,15 @@ class PurchaseOrderCreateSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def create(self, validated_data):
+        # bulk_create sends no signals, so record one event with all lines.
+        from sync.signals import explicit_capture, record_instance_event
+
+        with explicit_capture("purchase_order"):
+            order = self._create_purchase_order(validated_data)
+        record_instance_event(order, "created")
+        return order
+
+    def _create_purchase_order(self, validated_data):
         lines = validated_data.pop("lines")
         order = PurchaseOrder.objects.create(
             **validated_data,

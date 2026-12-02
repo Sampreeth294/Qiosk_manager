@@ -24,8 +24,56 @@ logger = logging.getLogger(__name__)
 
 MONGO_URI = os.getenv("MONGO_URI", "mongodb://127.0.0.1:27017/")
 MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "qiosk_canteen_db")
+MONGO_ENABLED = os.getenv("MONGO_ENABLED", "true").lower() in {"1", "true", "yes"}
+# After a failure, skip Mongo writes for this long instead of blocking every
+# request on a 3s connection timeout while Mongo is down.
+MONGO_RETRY_AFTER_SECONDS = int(os.getenv("MONGO_RETRY_AFTER_SECONDS", "30"))
 
 _client: Optional[MongoClient] = None
+_mongo_down_until = 0.0
+
+
+def _mirror_write(func):
+    """Decorator for best-effort Mongo mirror writes.
+
+    * Inside a DB transaction the write is deferred until commit, so a
+      rolled-back request never reaches Mongo and Mongo latency never holds
+      database locks.
+    * A simple circuit breaker skips writes for a short time after a failure.
+    The relational database + sync outbox remain the source of truth; the
+    full mirror can be rebuilt any time with sync_all_data_to_mongodb().
+    """
+    import functools
+    import time
+
+    from django.db import connection, transaction
+
+    def run(*args, **kwargs):
+        global _mongo_down_until
+        if not MONGO_ENABLED:
+            return None
+        if time.monotonic() < _mongo_down_until:
+            raise ConnectionFailure("MongoDB marked unavailable (circuit open)")
+        try:
+            return func(*args, **kwargs)
+        except PyMongoError:
+            _mongo_down_until = time.monotonic() + MONGO_RETRY_AFTER_SECONDS
+            raise
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        if connection.in_atomic_block:
+            def deferred():
+                try:
+                    run(*args, **kwargs)
+                except Exception as exc:  # mirror is best effort
+                    logger.warning("MongoDB mirror write %s skipped: %s", func.__name__, exc)
+
+            transaction.on_commit(deferred)
+            return None
+        return run(*args, **kwargs)
+
+    return wrapper
 
 
 def get_mongo_client() -> MongoClient:
@@ -107,6 +155,7 @@ def _clean_doc(data: Dict[str, Any]) -> Dict[str, Any]:
 # ORDERS IN MONGODB
 # -------------------------------------------------------------
 
+@_mirror_write
 def mongo_upsert_order(order_data: Dict[str, Any]) -> str:
     """Save or update an order document in the 'orders' MongoDB collection."""
     col = get_collection("orders")
@@ -121,6 +170,7 @@ def mongo_upsert_order(order_data: Dict[str, Any]) -> str:
     return order_id
 
 
+@_mirror_write
 def mongo_update_order_status(order_number: str, status: str) -> bool:
     """Update order status in MongoDB."""
     col = get_collection("orders")
@@ -145,6 +195,7 @@ def mongo_get_orders(restaurant_id: Optional[int] = None, limit: int = 100) -> L
 # MENU VOTES IN MONGODB (TOMORROW'S MENU VOTING)
 # -------------------------------------------------------------
 
+@_mirror_write
 def mongo_record_vote(vote_data: Dict[str, Any]) -> str:
     """Save a user vote (LIKE / DISLIKE) to MongoDB."""
     col = get_collection("menu_votes")
@@ -187,6 +238,7 @@ def mongo_get_votes_summary(restaurant_id: Optional[int] = None, target_date: Op
 # FOOD RATINGS IN MONGODB
 # -------------------------------------------------------------
 
+@_mirror_write
 def mongo_record_rating(rating_data: Dict[str, Any]) -> str:
     """Save a food rating to MongoDB."""
     col = get_collection("food_ratings")
@@ -200,18 +252,21 @@ def mongo_record_rating(rating_data: Dict[str, Any]) -> str:
 # MENU ITEMS & CATEGORIES IN MONGODB
 # -------------------------------------------------------------
 
+@_mirror_write
 def mongo_upsert_menu_item(item_data: Dict[str, Any]) -> None:
     col = get_collection("menu_items")
     doc = _clean_doc(item_data)
     col.update_one({"id": doc["id"]}, {"$set": doc}, upsert=True)
 
 
+@_mirror_write
 def mongo_upsert_category(cat_data: Dict[str, Any]) -> None:
     col = get_collection("categories")
     doc = _clean_doc(cat_data)
     col.update_one({"id": doc["id"]}, {"$set": doc}, upsert=True)
 
 
+@_mirror_write
 def mongo_upsert_restaurant(rest_data: Dict[str, Any]) -> None:
     col = get_collection("restaurants")
     doc = _clean_doc(rest_data)

@@ -17,7 +17,7 @@ from django.views.decorators.csrf import csrf_protect
 
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 
 from .mongodb import (
@@ -63,6 +63,7 @@ from .serializers import (
 )
 
 from .order_events import broadcast_order_event
+from sync.signals import ORDER_STATUS_EVENTS, explicit_capture, record_order_event
 from .restaurant_permissions import (
     accessible_restaurant_ids,
     has_restaurant_role,
@@ -215,8 +216,9 @@ def mongodb_status_view(request):
     return Response(mongo_stats)
 
 
+@transaction.non_atomic_requests
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([IsAdminUser])
 def mongodb_sync_view(request):
     counts = sync_all_data_to_mongodb()
     mongo_stats = check_mongo_health()
@@ -860,8 +862,15 @@ def update_order_status(request, pk):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    previous_status = order.status
     order.status = new_status
-    order.save(update_fields=["status", "updated_at"])
+    with explicit_capture("order"):
+        order.save(update_fields=["status", "updated_at"])
+    record_order_event(
+        order,
+        ORDER_STATUS_EVENTS.get(new_status, "ORDER_UPDATED"),
+        extra={"previous_status": previous_status},
+    )
 
     order_data = OrderSerializer(
         order,
