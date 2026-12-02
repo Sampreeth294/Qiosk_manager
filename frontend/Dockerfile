@@ -2,7 +2,7 @@
 FROM node:22-alpine AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --fetch-retries=5 --fetch-retry-maxtimeout=120000
 COPY . .
 RUN npm run build
 

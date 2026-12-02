@@ -17,7 +17,9 @@ RUN useradd --create-home --uid 1000 qiosk
 WORKDIR /app
 
 COPY requirements.txt /tmp/requirements.txt
-RUN pip install -r /tmp/requirements.txt
+# Generous retries/timeouts: slow or flaky connections otherwise make pip
+# report "No matching distribution" when an index request times out.
+RUN pip install --retries 10 --timeout 120 -r /tmp/requirements.txt
 
 COPY --chown=qiosk:qiosk backend/ /app/
 RUN chmod +x /app/docker/entrypoint.sh && mkdir -p /app/media /backups && chown qiosk:qiosk /app/media /backups
