@@ -144,7 +144,7 @@ CHANNEL_LAYERS = {
 
 # MongoDB is the only database (business data, users, sessions, sync queue).
 # It MUST run as a replica set: multi-document transactions need one.
-MONGO_URI = os.getenv("MONGO_URI", "mongodb://127.0.0.1:27017/?directConnection=true")
+MONGO_URI = os.getenv("MONGO_URI", "mongodb://127.0.0.1:27018/?directConnection=true")
 MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "qiosk")
 
 DATABASES = {

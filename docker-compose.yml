@@ -52,7 +52,7 @@ services:
       - mongodata:/data/db
     ports:
       # Localhost only (tools / tests on this laptop). Never bind publicly.
-      - "127.0.0.1:${MONGO_HOST_PORT:-27017}:27017"
+      - "127.0.0.1:${MONGO_HOST_PORT:-27018}:27017"
     healthcheck:
       # Initiates the replica set on first start, then reports healthy only
       # once this node is a writable primary.
@@ -77,7 +77,7 @@ services:
       mongo: { condition: service_healthy }
     ports:
       # Direct backend access (Django admin, debugging): localhost only.
-      - "127.0.0.1:${A1_BACKEND_PORT:-8001}:8000"
+      - "127.0.0.1:${A1_BACKEND_PORT:-8091}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/live/', timeout=4)"]
       interval: 15s
@@ -109,7 +109,7 @@ services:
     depends_on:
       backend: { condition: service_healthy }
     ports:
-      - "${A1_HTTP_BIND:-127.0.0.1}:${A1_HTTP_PORT:-8080}:80"
+      - "${A1_HTTP_BIND:-127.0.0.1}:${A1_HTTP_PORT:-8090}:80"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
       interval: 30s
