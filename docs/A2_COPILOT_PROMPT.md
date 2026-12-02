@@ -46,7 +46,7 @@ database.**
 6. **Do not delete or overwrite existing data, collections or Docker
    volumes.** Never run `docker compose down -v`.
 7. **A1 must keep working exactly as before.** All existing tests must still pass.
-8. **Do not deploy or change Azure resources.** Do not add Azure services such
+8. **Do not deploy or change Azure resources; Azure is done last, by me (section 4).** Do not add Azure services such
    as Web PubSub. Any such change needs my explicit approval, because I have
    limited student credit.
 9. **Report test results honestly.** Never say a test passed unless you ran it
@@ -212,7 +212,23 @@ client. Show **real values only**:
 
 ---
 
-## 4. Testing (Azure is NOT deployed yet; this is deliberate)
+## 4. Azure comes LAST: build and test everything without it
+
+Azure is **not deployed**, on purpose: I have limited student credit. I will
+deploy it myself at the very end, after A1 and A2 are both complete. Until
+then:
+
+- A2 must be complete and fully testable **without Azure**.
+- With no Azure URL configured, A2 works normally and keeps every change
+  queued as PENDING.
+- When I later set `AZURE_SYNC_API_URL` to the real Azure URL and restart, the
+  queue must sync automatically. That must need no code change, only
+  configuration.
+- Never create, deploy or change Azure resources.
+- Never run `azure/deploy/deploy.sh` or any `az` command.
+- Never use a paid service.
+
+## 5. Testing
 
 - Test everything on this one laptop:
   - Use the real Sync API from `azure/sync-api` running on localhost, the
@@ -244,7 +260,7 @@ client. Show **real values only**:
 
 ---
 
-## 5. Documentation
+## 6. Documentation
 
 Write `docs/A2_CLIENT.md`. It must cover:
 - the architecture and data flow,
@@ -257,7 +273,7 @@ Write `docs/A2_CLIENT.md`. It must cover:
 
 ---
 
-## 6. Process
+## 7. Process
 
 1. Read the repository and the docs listed in section 2.
 2. Give me an **assessment**: what can be reused, what's missing, and what
