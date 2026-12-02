@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# Deploy the Qiosk Azure Sync API (run on this laptop, after `az login`).
+#
+#   ./azure/deploy/deploy.sh            first deployment, or update to new code
+#
+# Creates (in one resource group):
+#   Cosmos DB for MongoDB (free tier)   operations store
+#   Key Vault                           device secrets + database connection string
+#   Container Registry (Basic)          the Sync API image (built in Azure, no local docker)
+#   User-assigned managed identity      lets the app read Key Vault and pull the image
+#   Container Apps environment + app    HTTPS endpoint, scales to zero when idle
+#
+# Secrets are never printed, written to disk, or put on a command line:
+#   device secrets are typed at a hidden prompt; the Cosmos connection string
+#   goes straight from Azure into Key Vault.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SERVICE_DIR="$(cd "$HERE/../sync-api" && pwd)"
+NAMES_FILE="$HERE/names.env"   # resource names only (no secrets)
+
+# ---- names (globally unique ones get a random suffix, kept in names.env) ----
+if [[ -f "$NAMES_FILE" ]]; then
+  # shellcheck disable=SC1090
+  source "$NAMES_FILE"
+else
+  SUFFIX="$(openssl rand -hex 3)"
+  cat > "$NAMES_FILE" <<EOF
+LOCATION=${LOCATION:-centralindia}
+RG=qiosk-sync-rg
+COSMOS=qiosk-sync-db-$SUFFIX
+KV=qiosk-kv-$SUFFIX
+ACR=qiosksync$SUFFIX
+IDENTITY=qiosk-sync-id
+ENVIRONMENT=qiosk-sync-env
+APP=qiosk-sync-api
+DB_NAME=qiosk_cloud
+DEVICES=A1,A2
+EOF
+  # shellcheck disable=SC1090
+  source "$NAMES_FILE"
+  echo "Resource names saved to $NAMES_FILE"
+fi
+
+step() { printf '\n==> %s\n' "$*"; }
+exists() { "$@" >/dev/null 2>&1; }
+
+step "Checking Azure login"
+SUBSCRIPTION="$(az account show --query id -o tsv)"
+ME="$(az ad signed-in-user show --query id -o tsv)"
+echo "Subscription: $(az account show --query name -o tsv)"
+
+step "Registering providers and the containerapp CLI extension"
+az extension add --name containerapp --upgrade --only-show-errors
+for ns in Microsoft.App Microsoft.OperationalInsights Microsoft.DocumentDB \
+          Microsoft.KeyVault Microsoft.ContainerRegistry Microsoft.ManagedIdentity; do
+  az provider register --namespace "$ns" --wait --only-show-errors
+done
+
+step "Resource group $RG ($LOCATION)"
+az group create -n "$RG" -l "$LOCATION" --only-show-errors -o none
+
+step "Cosmos DB for MongoDB $COSMOS (free tier: 1000 RU/s + 25 GB)"
+if ! exists az cosmosdb show -g "$RG" -n "$COSMOS"; then
+  # Only one free-tier account is allowed per subscription.
+  az cosmosdb create -g "$RG" -n "$COSMOS" --kind MongoDB --server-version 6.0 \
+    --enable-free-tier true --default-consistency-level Session \
+    --locations regionName="$LOCATION" failoverPriority=0 isZoneRedundant=false \
+    --only-show-errors -o none
+fi
+if ! exists az cosmosdb mongodb database show -g "$RG" -a "$COSMOS" -n "$DB_NAME"; then
+  # Shared database throughput, kept at the free 1000 RU/s.
+  az cosmosdb mongodb database create -g "$RG" -a "$COSMOS" -n "$DB_NAME" \
+    --throughput 1000 --only-show-errors -o none
+fi
+for coll in operations counters nonces; do
+  # Unsharded collections sharing the database's free throughput. The app
+  # creates its (unique) indexes at startup, while the collections are empty.
+  if ! exists az cosmosdb mongodb collection show -g "$RG" -a "$COSMOS" -d "$DB_NAME" -n "$coll"; then
+    az cosmosdb mongodb collection create -g "$RG" -a "$COSMOS" -d "$DB_NAME" -n "$coll" \
+      --only-show-errors -o none
+  fi
+done
+
+step "Key Vault $KV (RBAC mode)"
+if ! exists az keyvault show -g "$RG" -n "$KV"; then
+  az keyvault create -g "$RG" -n "$KV" -l "$LOCATION" --enable-rbac-authorization true \
+    --only-show-errors -o none
+fi
+KV_ID="$(az keyvault show -g "$RG" -n "$KV" --query id -o tsv)"
+az role assignment create --assignee-object-id "$ME" --assignee-principal-type User \
+  --role "Key Vault Secrets Officer" --scope "$KV_ID" --only-show-errors -o none || true
+echo "Waiting 30s for the Key Vault role to take effect..."
+sleep 30
+
+step "Storing the Cosmos DB connection string in Key Vault (not shown)"
+az cosmosdb keys list -g "$RG" -n "$COSMOS" --type connection-strings \
+  --query "connectionStrings[0].connectionString" -o tsv \
+  | tr -d '\r\n' \
+  | az keyvault secret set --vault-name "$KV" -n mongo-uri --file /dev/stdin \
+      --only-show-errors -o none
+
+IFS=',' read -r -a DEVICE_LIST <<< "$DEVICES"
+for device in "${DEVICE_LIST[@]}"; do
+  name="device-secret-$(tr '[:upper:]' '[:lower:]' <<< "$device")"
+  if exists az keyvault secret show --vault-name "$KV" -n "$name"; then
+    echo "Key Vault already has $name (kept). To change it: az keyvault secret set --vault-name $KV -n $name --file <file>"
+    continue
+  fi
+  echo
+  echo "Secret for device $device: must equal SYNC_DEVICE_SECRET in that device's .env"
+  echo "(at least 32 characters; leave empty to generate one for a device not set up yet)."
+  read -r -s -p "  $device secret: " value; echo
+  if [[ -z "$value" ]]; then
+    value="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+    echo "  Generated. Read it later with: az keyvault secret show --vault-name $KV -n $name --query value -o tsv"
+  elif (( ${#value} < 32 )); then
+    echo "  Too short (min 32 characters)." >&2; exit 1
+  fi
+  printf '%s' "$value" | az keyvault secret set --vault-name "$KV" -n "$name" --file /dev/stdin \
+    --only-show-errors -o none
+  unset value
+done
+
+step "Managed identity $IDENTITY"
+if ! exists az identity show -g "$RG" -n "$IDENTITY"; then
+  az identity create -g "$RG" -n "$IDENTITY" --only-show-errors -o none
+fi
+ID_RES="$(az identity show -g "$RG" -n "$IDENTITY" --query id -o tsv)"
+ID_PRINCIPAL="$(az identity show -g "$RG" -n "$IDENTITY" --query principalId -o tsv)"
+az role assignment create --assignee-object-id "$ID_PRINCIPAL" --assignee-principal-type ServicePrincipal \
+  --role "Key Vault Secrets User" --scope "$KV_ID" --only-show-errors -o none || true
+
+step "Container registry $ACR and image build (runs in Azure)"
+if ! exists az acr show -g "$RG" -n "$ACR"; then
+  az acr create -g "$RG" -n "$ACR" --sku Basic --admin-enabled false --only-show-errors -o none
+fi
+ACR_ID="$(az acr show -g "$RG" -n "$ACR" --query id -o tsv)"
+az role assignment create --assignee-object-id "$ID_PRINCIPAL" --assignee-principal-type ServicePrincipal \
+  --role AcrPull --scope "$ACR_ID" --only-show-errors -o none || true
+# Unique per deploy, so an update always rolls out a new revision.
+TAG="$(git -C "$SERVICE_DIR" rev-parse --short HEAD 2>/dev/null || echo local)-$(date +%Y%m%d%H%M%S)"
+IMAGE="$ACR.azurecr.io/qiosk-sync-api:$TAG"
+az acr build -r "$ACR" -t "qiosk-sync-api:$TAG" "$SERVICE_DIR" --only-show-errors
+
+step "Container Apps environment $ENVIRONMENT"
+if ! exists az containerapp env show -g "$RG" -n "$ENVIRONMENT"; then
+  az containerapp env create -g "$RG" -n "$ENVIRONMENT" -l "$LOCATION" --only-show-errors -o none
+fi
+
+KV_URI="https://$KV.vault.azure.net/secrets"
+SECRETS=("mongo-uri=keyvaultref:$KV_URI/mongo-uri,identityref:$ID_RES")
+ENVVARS=("MONGO_URI=secretref:mongo-uri" "MONGO_DB_NAME=$DB_NAME" "SYNC_DEVICES=$DEVICES")
+for device in "${DEVICE_LIST[@]}"; do
+  lower="$(tr '[:upper:]' '[:lower:]' <<< "$device")"
+  upper="$(tr '[:lower:]-' '[:upper:]_' <<< "$device")"
+  SECRETS+=("device-secret-$lower=keyvaultref:$KV_URI/device-secret-$lower,identityref:$ID_RES")
+  ENVVARS+=("DEVICE_SECRET_$upper=secretref:device-secret-$lower")
+done
+
+step "Container app $APP"
+echo "Waiting 30s for the identity roles to take effect..."
+sleep 30
+if ! exists az containerapp show -g "$RG" -n "$APP"; then
+  az containerapp create -g "$RG" -n "$APP" --environment "$ENVIRONMENT" \
+    --image "$IMAGE" --registry-server "$ACR.azurecr.io" --registry-identity "$ID_RES" \
+    --user-assigned "$ID_RES" \
+    --ingress external --target-port 8080 --transport http \
+    --min-replicas 0 --max-replicas 2 --cpu 0.25 --memory 0.5Gi \
+    --secrets "${SECRETS[@]}" --env-vars "${ENVVARS[@]}" \
+    --only-show-errors -o none
+else
+  az containerapp secret set -g "$RG" -n "$APP" --secrets "${SECRETS[@]}" --only-show-errors -o none
+  az containerapp update -g "$RG" -n "$APP" --image "$IMAGE" \
+    --set-env-vars "${ENVVARS[@]}" --only-show-errors -o none
+fi
+az containerapp ingress update -g "$RG" -n "$APP" --allow-insecure false --only-show-errors -o none
+
+FQDN="$(az containerapp show -g "$RG" -n "$APP" --query properties.configuration.ingress.fqdn -o tsv)"
+step "Checking https://$FQDN/healthz (first start from zero can take ~30s)"
+for _ in $(seq 1 20); do
+  if curl -fsS --max-time 10 "https://$FQDN/healthz" >/dev/null 2>&1; then
+    echo "Sync API is up."
+    break
+  fi
+  sleep 6
+done
+
+cat <<EOF
+
+Done. Sync API URL:  https://$FQDN
+
+On A1, set in ~/Desktop/Qiosk_manager/.env:
+  AZURE_SYNC_API_URL=https://$FQDN
+then:
+  docker compose up -d backend worker
+  docker compose exec backend python manage.py sync_snapshot   # once: full baseline
+Logs: az containerapp logs show -g $RG -n $APP --follow
+EOF

@@ -24,10 +24,11 @@ import threading
 import time
 from datetime import timedelta
 
-from django.db import close_old_connections, transaction
+from django.db import close_old_connections
 from django.db.models import Min, Q
 from django.db.utils import DatabaseError
 from django.utils import timezone
+from django_mongodb_backend.transaction import atomic as mongo_atomic
 
 from . import conf
 from .inbound import receive_event
@@ -171,7 +172,7 @@ class SyncWorker:
     def _fail_or_retry(self, op, error, outcome, http_status=None):
         retries = op.retry_count + 1
         final = retries >= conf.max_retries()
-        with transaction.atomic():
+        with mongo_atomic():
             self._mine(op).update(
                 status=S.FAILED if final else S.PENDING,
                 retry_count=retries,
@@ -186,7 +187,7 @@ class SyncWorker:
     def apply_ack(self, op, ack):
         now = timezone.now()
         status = ack["status"]
-        with transaction.atomic():
+        with mongo_atomic():
             if status in ("ACCEPTED", "DUPLICATE"):
                 updated = self._mine(op).update(
                     status=S.SYNCED,

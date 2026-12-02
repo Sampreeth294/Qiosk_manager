@@ -81,12 +81,16 @@ They create and drop a `test_qiosk` database and need the replica set.
 ../.venv/bin/python manage.py mock_azure --port 8765
 ```
 
-## 5. Connecting to the real Azure Sync API (Phase 2)
+## 5. Connecting to the Azure Sync API
 
-1. Store the same `SYNC_DEVICE_SECRET` in Azure Key Vault for device `A1`.
-2. Set `AZURE_SYNC_API_URL=https://<your-app>.azurewebsites.net` in `.env`.
-3. Queue a full baseline once: `docker compose exec backend python manage.py sync_snapshot`.
-4. Restart the worker: `docker compose up -d worker`.
+Full steps are in `docs/AZURE_DEPLOY.md`. In short:
+
+```bash
+./azure/deploy/deploy.sh                 # creates/updates the Azure resources, prints the URL
+nano .env                                # AZURE_SYNC_API_URL=https://<printed URL>
+docker compose up -d backend worker
+docker compose exec backend python manage.py sync_snapshot     # once: full baseline
+```
 
 ## 6. Backups
 

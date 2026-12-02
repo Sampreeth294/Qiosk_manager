@@ -1,0 +1,338 @@
+"""
+Sync API tests. They need a MongoDB (default: the local A1 replica set on
+127.0.0.1:27018) and use a throw-away database qiosk_cloud_test_<random>
+that is dropped afterwards; no other database is touched.
+
+  cd azure/sync-api && .venv/bin/python -m unittest -v
+"""
+import json
+import logging
+import os
+import secrets
+import threading
+import unittest
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+from pymongo import MongoClient
+from pymongo.errors import AutoReconnect
+from starlette.testclient import TestClient
+
+from app.config import Settings
+from app.main import create_app
+from app.shared.signing import sign_request, verify_response
+from app.store import Store
+
+TEST_MONGO_URI = os.getenv("TEST_MONGO_URI", "mongodb://127.0.0.1:27018/?directConnection=true")
+A1_SECRET = "a1-" + "x" * 40
+A2_SECRET = "a2-" + "y" * 40
+
+logging.getLogger("qiosk.sync_api").setLevel(logging.CRITICAL)  # expected errors stay quiet
+
+
+def envelope(device="A1", entity_id="e1", version=1, **overrides):
+    env = {
+        "eventId": str(uuid.uuid4()),
+        "operationId": str(uuid.uuid4()),
+        "eventType": "ORDER_CREATED",
+        "sourceDeviceId": device,
+        "entityType": "order",
+        "entityId": entity_id,
+        "entityVersion": version,
+        "operationType": "CREATE",
+        "occurredAt": datetime.now(timezone.utc).isoformat(),
+        "schemaVersion": 1,
+        "payload": {"total": "12.50", "weird.key": 1, "$also": True},
+    }
+    env.update(overrides)
+    return env
+
+
+class SyncApiTestCase(unittest.TestCase):
+    def setUp(self):
+        self.db_name = f"qiosk_cloud_test_{secrets.token_hex(4)}"
+        self.settings = Settings(
+            mongo_uri=TEST_MONGO_URI,
+            mongo_db_name=self.db_name,
+            device_secrets={"A1": A1_SECRET, "A2": A2_SECRET},
+            max_batch=5,
+            max_body_bytes=200_000,
+            mongo_timeout_ms=5_000,
+        )
+        self.store = Store(self.settings)
+        self.app = create_app(self.settings, self.store)
+        self.client = TestClient(self.app)
+        self.client.__enter__()  # runs the lifespan (creates indexes)
+
+    def tearDown(self):
+        self.client.__exit__(None, None, None)
+        assert self.db_name.startswith("qiosk_cloud_test_")
+        self.store.client.drop_database(self.db_name)
+        self.store.client.close()
+
+    # ---- helpers -------------------------------------------------------
+    def call(self, method, path, payload=None, device="A1", secret=None, headers=None, raw=None):
+        secret = secret or {"A1": A1_SECRET, "A2": A2_SECRET}.get(device, "z" * 40)
+        body = raw if raw is not None else (json.dumps(payload).encode() if payload is not None else b"")
+        signed = sign_request(secret, device, method, path, body)
+        if headers:
+            signed.update(headers)
+        resp = self.client.request(method, path, content=body or None, headers=signed)
+        resp.request_nonce = signed["X-Qiosk-Nonce"]
+        resp.secret = secret
+        return resp
+
+    def send(self, envelopes, device="A1"):
+        return self.call("POST", f"/v1/devices/{device}/operations",
+                         {"deviceId": device, "operations": envelopes}, device=device)
+
+    def assert_signed(self, resp):
+        self.assertTrue(
+            verify_response(resp.secret, resp.status_code, resp.request_nonce,
+                            resp.content, resp.headers.get("X-Qiosk-Signature")),
+            f"response not validly signed: {resp.status_code} {resp.text}",
+        )
+
+
+class SharedCodeTests(unittest.TestCase):
+    def test_shared_modules_are_identical_to_a1(self):
+        here = Path(__file__).resolve().parents[1] / "app" / "shared"
+        a1 = Path(__file__).resolve().parents[3] / "backend" / "sync"
+        for name in ("signing.py", "envelope.py"):
+            self.assertEqual((here / name).read_bytes(), (a1 / name).read_bytes(),
+                             f"{name} differs from backend/sync/{name}: copy it again")
+
+
+class HealthAndAuthTests(SyncApiTestCase):
+    def test_liveness_probe_needs_no_auth_and_reveals_nothing(self):
+        resp = self.client.get("/healthz")
+        self.assertEqual((resp.status_code, resp.text), (200, "ok"))
+
+    def test_signed_health_checks_database(self):
+        resp = self.call("GET", "/v1/health")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "ok")
+        self.assert_signed(resp)
+
+    def test_unknown_device_wrong_secret_and_unsigned_requests_are_rejected(self):
+        self.assertEqual(self.call("GET", "/v1/health", device="A9").status_code, 401)
+        self.assertEqual(self.call("GET", "/v1/health", secret="w" * 40).status_code, 401)
+        self.assertEqual(self.client.get("/v1/health").status_code, 401)
+        resp = self.call("GET", "/v1/health")
+        self.assertEqual(resp.status_code, 200)
+
+    def test_replayed_nonce_is_rejected(self):
+        body = b""
+        headers = sign_request(A1_SECRET, "A1", "GET", "/v1/health", body)
+        self.assertEqual(self.client.get("/v1/health", headers=headers).status_code, 200)
+        self.assertEqual(self.client.get("/v1/health", headers=headers).status_code, 401)
+
+    def test_old_timestamp_is_rejected(self):
+        old = datetime.now(timezone.utc).timestamp() - 3600
+        headers = sign_request(A1_SECRET, "A1", "GET", "/v1/health", b"", timestamp=old)
+        self.assertEqual(self.client.get("/v1/health", headers=headers).status_code, 401)
+
+    def test_tampered_body_is_rejected(self):
+        body = json.dumps({"deviceId": "A1", "operations": [envelope()]}).encode()
+        headers = sign_request(A1_SECRET, "A1", "POST", "/v1/devices/A1/operations", body)
+        resp = self.client.post("/v1/devices/A1/operations", content=body.replace(b"12.50", b"99.99"),
+                                headers=headers)
+        self.assertEqual(resp.status_code, 401)
+        self.assertEqual(self.store.operations.count_documents({}), 0)
+
+    def test_signed_query_string_cannot_be_changed(self):
+        headers = sign_request(A2_SECRET, "A2", "GET", "/v1/devices/A2/events?after=5", b"")
+        resp = self.client.get("/v1/devices/A2/events?after=0", headers=headers)
+        self.assertEqual(resp.status_code, 401)
+
+    def test_device_cannot_act_as_another_device(self):
+        resp = self.call("POST", "/v1/devices/A2/operations", {"deviceId": "A2", "operations": []})
+        self.assertEqual(resp.status_code, 403)
+        self.assert_signed(resp)
+        resp = self.call("POST", "/v1/devices/A1/operations", {"deviceId": "A2", "operations": []})
+        self.assertEqual(resp.status_code, 403)
+        resp = self.call("GET", "/v1/devices/A2/events?after=0")
+        self.assertEqual(resp.status_code, 403)
+
+    def test_size_limits(self):
+        resp = self.send([envelope(entity_id=f"e{i}") for i in range(6)])
+        self.assertEqual(resp.status_code, 413)
+        huge = envelope(payload={"blob": "x" * 300_000})
+        resp = self.send([huge])
+        self.assertEqual(resp.status_code, 413)
+        self.assertEqual(self.store.operations.count_documents({}), 0)
+
+    def test_malformed_body(self):
+        resp = self.call("POST", "/v1/devices/A1/operations", raw=b"not json")
+        self.assertEqual(resp.status_code, 400)
+        self.assert_signed(resp)
+
+
+class OperationTests(SyncApiTestCase):
+    def test_accepts_and_stores_durably_before_ack(self):
+        env = envelope()
+        resp = self.send([env])
+        self.assertEqual(resp.status_code, 200)
+        self.assert_signed(resp)
+        (ack,) = resp.json()["acks"]
+        self.assertEqual(ack["status"], "ACCEPTED")
+        self.assertEqual((ack["operationId"], ack["eventId"]), (env["operationId"], env["eventId"]))
+        stored = self.store.operations.find_one({"_id": env["operationId"]})
+        self.assertEqual(stored["cloudSequence"], ack["cloudSequence"])
+        self.assertEqual(json.loads(stored["envelopeJson"]), env)
+
+    def test_resending_is_idempotent(self):
+        env = envelope()
+        first = self.send([env]).json()["acks"][0]
+        second = self.send([env]).json()["acks"][0]
+        self.assertEqual(second["status"], "DUPLICATE")
+        self.assertEqual(second["cloudSequence"], first["cloudSequence"])
+        self.assertEqual(self.store.operations.count_documents({"void": False}), 1)
+
+    def test_operation_id_reused_for_different_event_is_rejected(self):
+        env = envelope()
+        self.send([env])
+        forged = dict(env, payload={"total": "0.00"})
+        (ack,) = self.send([forged]).json()["acks"]
+        self.assertEqual(ack["status"], "REJECTED")
+        stored = self.store.operations.find_one({"_id": env["operationId"]})
+        self.assertEqual(json.loads(stored["envelopeJson"]), env)  # never overwritten
+
+    def test_same_entity_version_from_different_operation_is_a_conflict(self):
+        self.send([envelope(entity_id="o1", version=3)])
+        (ack,) = self.send([envelope(entity_id="o1", version=3)]).json()["acks"]
+        self.assertEqual(ack["status"], "CONFLICT")
+        self.assertIn("version 3", ack["reason"])
+        self.assertEqual(self.store.operations.count_documents({"void": False}), 1)
+
+    def test_invalid_or_spoofed_envelopes_are_rejected_individually(self):
+        good = envelope(entity_id="ok")
+        bad = envelope(entity_id="bad", entityVersion=0)
+        spoofed = envelope(device="A2", entity_id="spoof")
+        resp = self.send([good, bad, spoofed, "nonsense"])
+        statuses = [a["status"] for a in resp.json()["acks"]]
+        self.assertEqual(statuses, ["ACCEPTED", "REJECTED", "REJECTED", "REJECTED"])
+        self.assertIn("sourceDeviceId", resp.json()["acks"][2]["reason"])
+        self.assertEqual(self.store.operations.count_documents({"void": False}), 1)
+
+    def test_database_failure_returns_signed_503_and_no_ack(self):
+        with mock.patch.object(self.store, "store_operation", side_effect=AutoReconnect("down")):
+            resp = self.send([envelope()])
+        self.assertEqual(resp.status_code, 503)
+        self.assert_signed(resp)
+        self.assertNotIn("acks", resp.json())
+
+    def test_concurrent_writers_get_unique_contiguous_sequences(self):
+        envs = [envelope(entity_id=f"c{i}") for i in range(40)]
+        results, errors = [], []
+
+        def worker(chunk):
+            try:
+                for env in chunk:
+                    results.append(self.store.store_operation(env))
+            except Exception as exc:  # pragma: no cover - reported below
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker, args=(envs[i::8],)) for i in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
+        seqs = sorted(seq for status, seq, _ in results)
+        self.assertTrue(all(status == "ACCEPTED" for status, _, _ in results))
+        self.assertEqual(seqs, list(range(1, 41)))
+
+
+class EventFeedTests(SyncApiTestCase):
+    def feed(self, device, after=0):
+        resp = self.call("GET", f"/v1/devices/{device}/events?after={after}", device=device)
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assert_signed(resp)
+        data = resp.json()
+        return data["events"], int(data["cursor"])
+
+    def test_devices_receive_only_other_devices_events_in_order(self):
+        a1 = [envelope(entity_id=f"a{i}") for i in range(3)]
+        a2 = envelope(device="A2", entity_id="b0")
+        self.send(a1[:2])
+        self.send([a2], device="A2")
+        self.send(a1[2:])
+
+        events, cursor = self.feed("A2")
+        self.assertEqual([e["operationId"] for e in events], [e["operationId"] for e in a1])
+        self.assertEqual([e["cloudSequence"] for e in events], [1, 2, 4])
+        self.assertEqual(cursor, 4)
+        self.assertEqual({k: v for k, v in events[0].items() if k != "cloudSequence"}, a1[0])
+
+        events, cursor = self.feed("A1")
+        self.assertEqual([e["operationId"] for e in events], [a2["operationId"]])
+
+        events, cursor2 = self.feed("A2", after=cursor)
+        self.assertEqual((events, cursor2), ([], 4))
+
+    def test_duplicate_and_conflict_leave_no_gap(self):
+        env = envelope(entity_id="x", version=1)
+        self.send([env])
+        self.send([envelope(entity_id="x", version=1)])  # conflict -> void
+        self.send([envelope(entity_id="y")])
+        events, cursor = self.feed("A2")
+        self.assertEqual(len(events), 2)
+        self.assertEqual(cursor, self.store.counters.find_one()["value"])
+
+    def test_recent_gap_holds_the_cursor_until_the_late_write_lands(self):
+        self.send([envelope(entity_id="first")])            # seq 1
+        late_seq = self.store._allocate_sequence()           # seq 2, still "committing"
+        self.send([envelope(entity_id="third")])            # seq 3
+        events, cursor = self.feed("A2")
+        self.assertEqual((len(events), cursor), (1, 1))      # must not skip seq 2
+
+        late = envelope(entity_id="late")
+        doc_seq = late_seq
+        self.store.operations.insert_one({
+            "_id": late["operationId"], "cloudSequence": doc_seq, "void": False,
+            "eventId": late["eventId"], "eventType": late["eventType"],
+            "sourceDeviceId": "A1", "entityType": "order", "entityId": "late",
+            "entityVersion": 1, "receivedAt": datetime.now(timezone.utc),
+            "envelopeJson": json.dumps(late),
+        })
+        events, cursor = self.feed("A2", after=cursor)
+        self.assertEqual([e["entityId"] for e in events], ["late", "third"])
+        self.assertEqual(cursor, 3)
+
+    def test_abandoned_gap_is_skipped_after_the_wait(self):
+        self.send([envelope(entity_id="first")])
+        self.store._allocate_sequence()                      # never written
+        self.send([envelope(entity_id="third")])
+        self.store.operations.update_many(
+            {}, {"$set": {"receivedAt": datetime.now(timezone.utc) - timedelta(seconds=600)}})
+        events, cursor = self.feed("A2")
+        self.assertEqual([e["entityId"] for e in events], ["first", "third"])
+        self.assertEqual(cursor, 3)
+
+    def test_invalid_cursor(self):
+        resp = self.call("GET", "/v1/devices/A2/events?after=-1", device="A2")
+        self.assertEqual(resp.status_code, 400)
+        resp = self.call("GET", "/v1/devices/A2/events?after=abc", device="A2")
+        self.assertEqual(resp.status_code, 400)
+
+
+class ConfigTests(unittest.TestCase):
+    def test_secrets_come_from_environment_and_are_validated(self):
+        env = {"MONGO_URI": "mongodb://x", "SYNC_DEVICES": "A1,A2",
+               "DEVICE_SECRET_A1": "s" * 40, "DEVICE_SECRET_A2": "t" * 40}
+        with mock.patch.dict(os.environ, env, clear=True):
+            s = Settings.from_env()
+        self.assertEqual(s.device_secrets, {"A1": "s" * 40, "A2": "t" * 40})
+        with mock.patch.dict(os.environ, dict(env, DEVICE_SECRET_A2="short"), clear=True):
+            self.assertRaises(ValueError, Settings.from_env)
+        with mock.patch.dict(os.environ, dict(env, SYNC_DEVICES="A1,__void__"), clear=True):
+            self.assertRaises(ValueError, Settings.from_env)
+        with mock.patch.dict(os.environ, {k: v for k, v in env.items() if k != "MONGO_URI"}, clear=True):
+            self.assertRaises(ValueError, Settings.from_env)
+
+
+if __name__ == "__main__":
+    unittest.main()

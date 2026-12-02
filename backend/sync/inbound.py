@@ -12,7 +12,8 @@ verified pull from Azure. There is no inbound HTTP endpoint on A1.
 import logging
 from datetime import datetime
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError
+from django_mongodb_backend.transaction import atomic as mongo_atomic
 from django.utils import timezone
 
 from . import conf
@@ -50,7 +51,7 @@ def receive_event(env):
         return None, "DUPLICATE"
 
     try:
-        with transaction.atomic():
+        with mongo_atomic():
             event = InboundEvent.objects.create(
                 event_id=env["eventId"],
                 operation_id=env["operationId"],

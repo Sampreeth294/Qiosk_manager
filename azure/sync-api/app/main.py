@@ -1,0 +1,199 @@
+"""
+Qiosk Azure Sync API: the only path between A1 and A2.
+
+Devices connect OUT to this service over HTTPS; it never connects to them.
+
+  GET  /healthz                                unauthenticated liveness (Container Apps probe)
+  GET  /v1/health                              signed; also checks the database
+  POST /v1/devices/{deviceId}/operations       store a batch, reply with signed acks
+  GET  /v1/devices/{deviceId}/events?after=N   events from other devices after cursor N
+
+Every /v1 request must carry a valid HMAC device signature with a fresh,
+single-use nonce (app/shared/signing.py). Every /v1 response is signed and
+bound to the request nonce, so a device can trust an acknowledgement.
+An ACCEPTED/DUPLICATE ack is only sent after the operation is durably stored.
+"""
+import contextlib
+import json
+import logging
+
+from pymongo.errors import PyMongoError
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
+
+from .config import Settings
+from .shared.envelope import validate_envelope
+from .shared.signing import sign_response, verify_request
+from .store import Store, StoreUnavailable
+
+logger = logging.getLogger("qiosk.sync_api")
+
+
+def _json_bytes(payload):
+    return json.dumps(payload, separators=(",", ":")).encode()
+
+
+def _plain(status, payload):
+    return Response(_json_bytes(payload), status_code=status, media_type="application/json")
+
+
+class Unauthorized(Exception):
+    pass
+
+
+class TooLarge(Exception):
+    pass
+
+
+def create_app(settings=None, store=None):
+    settings = settings or Settings.from_env()
+    store = store or Store(settings)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app):
+        await run_in_threadpool(store.ensure_indexes)
+        logger.info("Sync API ready for devices: %s", ", ".join(sorted(settings.device_secrets)))
+        yield
+
+    async def authenticate(request: Request):
+        """Return (device_id, secret, nonce, body) or raise Unauthorized."""
+        length = request.headers.get("content-length", "")
+        if length and (not length.isdigit() or int(length) > settings.max_body_bytes):
+            raise TooLarge()
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > settings.max_body_bytes:
+                raise TooLarge()
+        device = request.headers.get("x-qiosk-device", "")
+        secret = settings.device_secrets.get(device)
+        if secret is None:
+            raise Unauthorized("unknown device")
+        query = request.scope.get("query_string", b"").decode("latin-1")
+        signed_path = request.url.path + (f"?{query}" if query else "")
+        headers = {
+            "X-Qiosk-Timestamp": request.headers.get("x-qiosk-timestamp"),
+            "X-Qiosk-Nonce": request.headers.get("x-qiosk-nonce"),
+            "X-Qiosk-Signature": request.headers.get("x-qiosk-signature"),
+        }
+        if not verify_request(secret, request.method, signed_path, body, headers):
+            raise Unauthorized("bad signature or clock skew")
+        nonce = headers["X-Qiosk-Nonce"]
+        if not await run_in_threadpool(store.use_nonce, device, nonce):
+            raise Unauthorized("nonce replayed")
+        return device, secret, nonce, body
+
+    def signed(status, payload, secret, nonce):
+        body = _json_bytes(payload)
+        return Response(
+            body,
+            status_code=status,
+            media_type="application/json",
+            headers={"X-Qiosk-Signature": sign_response(secret, status, nonce, body)},
+        )
+
+    def endpoint(handler):
+        """Authenticate, run the handler in a thread, sign the response."""
+        async def wrapper(request: Request):
+            try:
+                device, secret, nonce, body = await authenticate(request)
+            except TooLarge:
+                return _plain(413, {"detail": f"body larger than {settings.max_body_bytes} bytes"})
+            except Unauthorized as exc:
+                logger.warning("Rejected request %s %s: %s", request.method, request.url.path, exc)
+                return _plain(401, {"detail": "device authentication failed"})
+            except (PyMongoError, ValueError):
+                logger.exception("Authentication could not be completed")
+                return _plain(503, {"detail": "temporarily unavailable"})
+            try:
+                status, payload = await run_in_threadpool(handler, request, device, body)
+            except (PyMongoError, StoreUnavailable):
+                # Nothing was acknowledged, so the device simply retries.
+                logger.exception("Database error handling %s %s", request.method, request.url.path)
+                status, payload = 503, {"detail": "storage temporarily unavailable"}
+            return signed(status, payload, secret, nonce)
+        return wrapper
+
+    def health(request, device, body):
+        store.ping()
+        return 200, {"status": "ok", "service": "qiosk-azure-sync-api", "device": device}
+
+    def _path_device_ok(request, device):
+        return request.path_params["device_id"] == device
+
+    def post_operations(request, device, body):
+        if not _path_device_ok(request, device):
+            return 403, {"detail": "a device may only send its own operations"}
+        try:
+            data = json.loads(body or b"{}")
+        except ValueError:
+            return 400, {"detail": "body is not valid JSON"}
+        if not isinstance(data, dict) or not isinstance(data.get("operations"), list):
+            return 400, {"detail": "expected {\"deviceId\", \"operations\": [...]}"}
+        if data.get("deviceId") != device:
+            return 403, {"detail": "deviceId does not match the authenticated device"}
+        operations = data["operations"]
+        if len(operations) > settings.max_batch:
+            return 413, {"detail": f"at most {settings.max_batch} operations per request"}
+
+        acks = []
+        for env in operations:
+            is_obj = isinstance(env, dict)
+            op_id = env.get("operationId") if is_obj else None
+            event_id = env.get("eventId") if is_obj else None
+            errors = validate_envelope(env)
+            if not errors and env["sourceDeviceId"] != device:
+                errors = ["sourceDeviceId does not match the authenticated device"]
+            if errors:
+                acks.append({"operationId": op_id, "eventId": event_id,
+                             "status": "REJECTED", "reason": "; ".join(errors)})
+                continue
+            status, seq, reason = store.store_operation(env)
+            ack = {"operationId": op_id, "eventId": event_id, "status": status}
+            if seq is not None:
+                ack["cloudSequence"] = seq
+            if reason:
+                ack["reason"] = reason
+            acks.append(ack)
+        return 200, {"acks": acks}
+
+    def get_events(request, device, body):
+        if not _path_device_ok(request, device):
+            return 403, {"detail": "a device may only read its own feed"}
+        raw = request.query_params.get("after", "") or "0"
+        try:
+            after = int(raw)
+            if after < 0:
+                raise ValueError
+        except ValueError:
+            return 400, {"detail": "after must be a non-negative integer cursor"}
+        events, cursor = store.events_after(device, after)
+        return 200, {"events": events, "cursor": str(cursor)}
+
+    async def healthz(request):
+        return Response("ok", media_type="text/plain")
+
+    async def not_found(request, exc):
+        return _plain(404, {"detail": "not found"})
+
+    app = Starlette(
+        routes=[
+            Route("/healthz", healthz, methods=["GET"]),
+            Route("/v1/health", endpoint(health), methods=["GET"]),
+            Route("/v1/devices/{device_id}/operations", endpoint(post_operations), methods=["POST"]),
+            Route("/v1/devices/{device_id}/events", endpoint(get_events), methods=["GET"]),
+        ],
+        lifespan=lifespan,
+        exception_handlers={404: not_found},
+    )
+    app.state.store = store
+    app.state.settings = settings
+    return app
+
+
+def app_from_env():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    return create_app()

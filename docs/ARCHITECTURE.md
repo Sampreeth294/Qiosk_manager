@@ -29,11 +29,11 @@ rebuild. The data layer was switched from SQL to MongoDB (approved
  └────────────────────────────────────────────────┼──────────────────────┘
                                 outbound HTTPS only│  no inbound ports,
                                 (HMAC-signed)      ▼  no public IP
-                 ┌──────────── Microsoft Azure (Phase 2) ─────────────┐
-                 │ Sync API (App Service / Container Apps)            │
-                 │   validate → persist (MongoDB Atlas) → signed ACK  │
-                 │ Web PubSub: wake-up notifications (WSS)            │
-                 │ Key Vault: device secrets                          │
+                 ┌──────────── Microsoft Azure ───────────────────────┐
+                 │ Sync API (Container Apps, azure/sync-api)          │
+                 │   validate → persist (Cosmos DB) → signed ACK      │
+                 │ Key Vault: device secrets, DB connection string    │
+                 │ (later, optional) Web PubSub wake-up over WSS      │
                  └────────────────────────────▲───────────────────────┘
                                               │ outbound HTTPS/WSS
                                         A2 client (future)
@@ -196,24 +196,65 @@ HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nsha256(body)` using
 - The secret lives only in `.env` on A1 and in Azure Key Vault. The database
   stores just a fingerprint.
 
-## 8. Azure Sync API contract (Phase 2)
+## 8. Azure Sync API (`azure/sync-api/`)
+
+The cloud service is built and tested. Deploying it is documented in
+`docs/AZURE_DEPLOY.md`: Container Apps, Cosmos DB for MongoDB and Key Vault.
 
 | Endpoint | Behaviour |
 |---|---|
-| `GET /v1/health` | Signed `200 {"status":"ok"}` |
-| `POST /v1/devices/{id}/operations` | Validate each envelope and check `sourceDeviceId` matches the authenticated device. **Persist durably (MongoDB Atlas) before acknowledging.** De-duplicate by `operationId`. Reply `{"acks":[{operationId,eventId,status,cloudSequence,reason}]}` |
-| `GET /v1/devices/{id}/events?after=<cursor>` | Events from **other** devices after the cursor, plus the next cursor |
-| Web PubSub (optional) | Wake-up push only. The pull endpoint is the durable path. |
+| `GET /healthz` | Unauthenticated liveness probe. Returns `ok` only. |
+| `GET /v1/health` | Signed `200 {"status":"ok"}`. Also pings the database. |
+| `POST /v1/devices/{id}/operations` | Validates each envelope (see the rules below this table) and replies `{"acks":[{operationId,eventId,status,cloudSequence,reason}]}`. |
+| `GET /v1/devices/{id}/events?after=<cursor>` | Returns events from **other** devices after the cursor, plus the next cursor. |
 
-`backend/sync/mock_azure.py` is a local test double of this contract, not Azure.
+Rules for `POST /v1/devices/{id}/operations`:
+- `sourceDeviceId` must be the authenticated device.
+- Each operation is **stored durably (majority write) before it is acknowledged**.
+- Duplicates are detected by `operationId`.
 
-## 9. Inbound events (prepared, not active)
+Ack statuses:
+
+| Status | When |
+|---|---|
+| `ACCEPTED` | Newly stored. |
+| `DUPLICATE` | Same `operationId` with identical content. The ack repeats the original `cloudSequence`. |
+| `REJECTED` | The envelope is invalid or spoofed, or the `operationId` was reused with different content. |
+| `CONFLICT` | The same device, entity and `entityVersion` were already stored by a different operation, for example after a device was restored from an old backup. The stored copy is never overwritten. |
+
+**Events cursor.** `cloudSequence` is a global counter. A writer takes a
+number, then inserts, so two writers can finish out of order. The feed therefore
+never moves past a gap younger than `GAP_WAIT_SECONDS` (default 120 s),
+because that gap may still be committing:
+- A gap older than that is treated as abandoned.
+- Every Mongo operation has a 10 s server-side time limit, so a late write
+  can't land after the wait.
+- A number taken by a duplicate or conflicting write is filled with a `void`
+  placeholder, so it never leaves a gap.
+
+**Shared code.** `app/shared/{signing,envelope}.py` are byte-identical copies of
+`backend/sync/`. A test fails if they drift apart.
+
+**Tests:**
+- `azure/sync-api/tests/` runs against a scratch database.
+- `backend/sync/tests/test_cloud_e2e.py` starts the real service as a separate
+  process and runs A1's real worker against it.
+- `backend/sync/mock_azure.py` stays as a fast in-process double for the
+  failure-injection tests.
+
+## 9. Inbound events (store active, handlers pending A2)
 
 `sync/inbound.py::receive_event` validates incoming events. It rejects A1's own
 events and events from unregistered devices, and de-duplicates the rest into
-`InboundEvent`. Events with no registered handler stay `RECEIVED`. This is
-enabled with `SYNC_INBOUND_ENABLED=true`. Phase 2 adds handlers and the conflict
-policy.
+`InboundEvent`.
+
+- The event row and its handler's business writes run in **one MongoDB
+  transaction**. If the handler fails, both roll back. The cursor isn't
+  advanced, so the event is fetched again.
+- Events with no registered handler stay `RECEIVED`. They're never dropped.
+- Enable inbound with `SYNC_INBOUND_ENABLED=true`.
+- Handlers and the A1-vs-A2 conflict policy come with A2, once its
+  responsibilities are defined.
 
 ## 10. Known limitations
 

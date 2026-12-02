@@ -446,6 +446,24 @@ class InboundTests(MockAzureMixin, BaseSyncTest):
         self.assertEqual(receive_event(self.a2_envelope(entityVersion=-1))[1], "INVALID")
         self.assertEqual(InboundEvent.objects.get().status, "RECEIVED")
 
+    def test_failing_handler_rolls_back_the_inbound_event(self):
+        from sync import inbound
+
+        Device.objects.create(device_id="A2", name="Client", role="CLIENT")
+
+        def broken(event):
+            MenuCategory.objects.create(restaurant=self.restaurant, name="Half-applied")
+            raise RuntimeError("handler failed")
+
+        env = self.a2_envelope(eventType="TEST_BROKEN_EVENT")
+        with mock.patch.dict(inbound._HANDLERS, {"TEST_BROKEN_EVENT": broken}):
+            with self.assertRaises(RuntimeError):
+                receive_event(env)
+        self.assertFalse(InboundEvent.objects.filter(event_id=env["eventId"]).exists())
+        self.assertFalse(MenuCategory.objects.filter(name="Half-applied").exists())
+        # Not lost: the next pull stores it again (cursor was not advanced).
+        self.assertEqual(receive_event(env)[1], "STORED")
+
     def test_worker_pulls_events_published_by_other_device_through_azure(self):
         Device.objects.create(device_id="A2", name="Client", role="CLIENT")
         a2 = AzureSyncTransport(base_url=self.azure_url, device_id="A2", secret="a2-secret")
