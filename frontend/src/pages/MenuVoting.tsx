@@ -1,6 +1,56 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../api/apiClient";
+import {
+  chooseRestaurantId,
+  storeSelectedRestaurantId,
+} from "../api/restaurantSelection";
+
+type VotingRestaurant = {
+  id: number;
+  name: string;
+  is_active?: boolean;
+};
+
+type AdminVotingOption = {
+  id: number;
+  name: string;
+  category: string;
+  description: string;
+  price: string | number;
+  image_url: string | null;
+  eligible: boolean;
+  votes: number;
+  likes: number;
+  dislikes: number;
+};
+
+type AdminVotingPoll = {
+  restaurant: VotingRestaurant;
+  vote_date: string;
+  is_open: boolean;
+  starts_at: string;
+  ends_at: string;
+  publish_results: boolean;
+  use_all_active_items: boolean;
+  total_votes: number;
+  abstentions: number;
+  options: AdminVotingOption[];
+};
+
+function mapAdminOptions(options: AdminVotingOption[]): CandidateDish[] {
+  return options.map((option) => ({
+    id: option.id,
+    name: option.name,
+    category: option.category,
+    description: option.description,
+    price: Number(option.price),
+    imageUrl: option.image_url || "/images/canteen_blurred.jpg",
+    likes: option.likes,
+    dislikes: option.dislikes,
+    approvedForTomorrow: option.eligible,
+  }));
+}
 
 export type CandidateDish = {
   id: number;
@@ -134,6 +184,7 @@ type MenuVotingProps = {
 
 export default function MenuVoting({ management = false }: MenuVotingProps) {
   const [dishes, setDishes] = useState<CandidateDish[]>(() => {
+    if (management) return [];
     const saved = localStorage.getItem("rvce_tomorrow_menu_votes");
     if (saved) {
       try {
@@ -160,22 +211,94 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
   const [activeCategory, setActiveCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [saveNotice, setSaveNotice] = useState("");
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [newDishName, setNewDishName] = useState("");
-  const [newDishCategory, setNewDishCategory] = useState("Lunch Specials");
-  const [newDishPrice, setNewDishPrice] = useState("60");
-  const [newDishDesc, setNewDishDesc] = useState("");
-  const [newDishImage, setNewDishImage] = useState("/images/canteen_blurred.jpg");
+  const [restaurants, setRestaurants] = useState<VotingRestaurant[]>([]);
+  const [restaurantId, setRestaurantId] = useState<number | null>(null);
+  const [adminPoll, setAdminPoll] = useState<AdminVotingPoll | null>(null);
+  const [adminLoading, setAdminLoading] = useState(management);
+  const [adminError, setAdminError] = useState("");
+  const [savingConfiguration, setSavingConfiguration] = useState(false);
 
-  // Persist dishes to localStorage
   useEffect(() => {
+    if (management) return;
     localStorage.setItem("rvce_tomorrow_menu_votes", JSON.stringify(dishes));
-  }, [dishes]);
+  }, [dishes, management]);
 
-  // Persist user votes to localStorage
   useEffect(() => {
+    if (management) return;
     localStorage.setItem("rvce_user_voted_map", JSON.stringify(userVotes));
-  }, [userVotes]);
+  }, [userVotes, management]);
+
+  useEffect(() => {
+    if (!management) return;
+
+    let active = true;
+    void apiRequest<VotingRestaurant[]>("/restaurants/?include_inactive=true")
+      .then((data) => {
+        if (!active) return;
+        const selectableRestaurants = data.filter(
+          (restaurant) => restaurant.is_active !== false,
+        );
+        setRestaurants(selectableRestaurants);
+        const preferredId =
+          chooseRestaurantId(selectableRestaurants) ??
+          selectableRestaurants[0]?.id ??
+          null;
+        setRestaurantId((currentId) =>
+          currentId &&
+          selectableRestaurants.some(
+            (restaurant) => restaurant.id === currentId,
+          )
+            ? currentId
+            : preferredId,
+        );
+        if (preferredId !== null) storeSelectedRestaurantId(preferredId);
+        if (selectableRestaurants.length === 0) setAdminLoading(false);
+      })
+      .catch((requestError: unknown) => {
+        if (!active) return;
+        setAdminError(
+          requestError instanceof Error
+            ? requestError.message
+            : "Unable to load restaurant access.",
+        );
+        setAdminLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [management]);
+
+  useEffect(() => {
+    if (!management || restaurantId === null) return;
+
+    let active = true;
+
+    void apiRequest<AdminVotingPoll>(
+      `/menu-votes/?restaurant_id=${restaurantId}&manage=true`,
+    )
+      .then((poll) => {
+        if (!active) return;
+        setAdminPoll(poll);
+        setDishes(mapAdminOptions(poll.options));
+        setActiveCategory("All");
+      })
+      .catch((requestError: unknown) => {
+        if (!active) return;
+        setAdminError(
+          requestError instanceof Error
+            ? requestError.message
+            : "Unable to load this restaurant's voting menu.",
+        );
+      })
+      .finally(() => {
+        if (active) setAdminLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [management, restaurantId]);
 
   const categories = useMemo(() => {
     const set = new Set(dishes.map((d) => d.category));
@@ -248,36 +371,36 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
     );
   };
 
-  const handlePublishMenu = () => {
+  const handlePublishMenu = async () => {
+    if (restaurantId === null) return;
+
     const approved = dishes.filter((d) => d.approvedForTomorrow);
-    setSaveNotice(
-      `✓ Tomorrow's official menu published! ${approved.length} dishes approved and synchronized to all kiosks.`,
-    );
-    setTimeout(() => setSaveNotice(""), 5000);
-  };
-
-  const handleAddNewCandidate = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newDishName.trim()) return;
-
-    const newDish: CandidateDish = {
-      id: Date.now(),
-      name: newDishName.trim(),
-      category: newDishCategory,
-      description: newDishDesc.trim() || "Freshly cooked specialty dish for tomorrow's campus lunch.",
-      price: Number(newDishPrice) || 60,
-      imageUrl: newDishImage,
-      likes: 1,
-      dislikes: 0,
-      approvedForTomorrow: true,
-    };
-
-    setDishes((prev) => [newDish, ...prev]);
-    setShowAddModal(false);
-    setNewDishName("");
-    setNewDishDesc("");
-    setSaveNotice(`Candidate dish "${newDish.name}" added to tomorrow's poll!`);
-    setTimeout(() => setSaveNotice(""), 4000);
+    setSavingConfiguration(true);
+    setAdminError("");
+    setSaveNotice("");
+    try {
+      const path = `/menu-votes/?restaurant_id=${restaurantId}&manage=true`;
+      await apiRequest(path, {
+        method: "PATCH",
+        body: JSON.stringify({
+          eligible_menu_item_ids: approved.map((dish) => dish.id),
+        }),
+      });
+      const updatedPoll = await apiRequest<AdminVotingPoll>(path);
+      setAdminPoll(updatedPoll);
+      setDishes(mapAdminOptions(updatedPoll.options));
+      setSaveNotice(
+        `Voting options saved for ${updatedPoll.restaurant.name} (${approved.length} dishes selected).`,
+      );
+    } catch (requestError) {
+      setAdminError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to save the restaurant's voting options.",
+      );
+    } finally {
+      setSavingConfiguration(false);
+    }
   };
 
   // Summary statistics
@@ -300,7 +423,7 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
               <div className="flex items-center gap-2">
                 <span className="flex h-3 w-3 rounded-full bg-emerald-500 animate-pulse" />
                 <p className="text-xs font-black uppercase tracking-widest text-emerald-700">
-                  RV College of Engineering Canteen • Admin Opinion Center
+                  {adminPoll?.restaurant.name ?? "Restaurant"} • Admin Opinion Center
                 </p>
               </div>
               <h1 className="mt-2 text-3xl font-black text-slate-900 sm:text-4xl">
@@ -311,24 +434,63 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => setShowAddModal(true)}
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                Restaurant
+                <select
+                  aria-label="Select restaurant for menu voting"
+                  className="mt-1 block min-w-56 rounded-xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900"
+                  value={restaurantId ?? ""}
+                  disabled={!restaurants.length}
+                  onChange={(event) => {
+                    const selectedId = Number(event.target.value);
+                    storeSelectedRestaurantId(selectedId);
+                    setAdminLoading(true);
+                    setAdminError("");
+                    setRestaurantId(selectedId);
+                    setDishes([]);
+                    setAdminPoll(null);
+                    setActiveCategory("All");
+                    setSearch("");
+                    setSaveNotice("");
+                  }}
+                >
+                  {restaurants.map((restaurant) => (
+                    <option key={restaurant.id} value={restaurant.id}>
+                      {restaurant.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Link
+                to="/admin/menu"
                 className="flex items-center gap-2 rounded-2xl border-2 border-amber-400 bg-amber-500 px-5 py-3.5 text-base font-black text-slate-950 shadow-md hover:brightness-105 active:scale-95 transition"
               >
-                <span>+ Propose Candidate Dish</span>
-              </button>
+                Manage Menu Items
+              </Link>
               <button
                 type="button"
-                onClick={handlePublishMenu}
+                onClick={() => void handlePublishMenu()}
+                disabled={adminLoading || savingConfiguration || restaurantId === null}
                 className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 px-6 py-3.5 text-base font-black text-white shadow-md hover:brightness-105 active:scale-95 transition"
               >
-                <span>🚀 Publish Menu to Kiosks</span>
+                <span>{savingConfiguration ? "Saving..." : "Save Voting Menu"}</span>
               </button>
             </div>
           </div>
         </div>
+
+        {adminError && (
+          <p role="alert" className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 text-sm font-bold text-rose-800">
+            {adminError}
+          </p>
+        )}
+
+        {!adminLoading && restaurants.length === 0 && !adminError && (
+          <p className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-8 text-center text-slate-600">
+            No restaurant access is available for this account.
+          </p>
+        )}
 
         {/* Save Notice Alert */}
         {saveNotice && (
@@ -461,7 +623,25 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {filteredDishes.map((dish) => {
+                {filteredDishes.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-6 py-10 text-center text-slate-600">
+                      {adminLoading ? (
+                        "Loading restaurant voting menu..."
+                      ) : adminPoll?.options.length ? (
+                        "No dishes match this filter."
+                      ) : (
+                        <>
+                          No active menu items are available for this restaurant.{" "}
+                          <Link to="/admin/menu" className="font-bold text-amber-700 underline">
+                            Add menu items
+                          </Link>{" "}
+                          first.
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ) : filteredDishes.map((dish) => {
                   const dishTotal = dish.likes + dish.dislikes;
                   const rate = dishTotal > 0 ? Math.round((dish.likes / dishTotal) * 100) : 0;
                   const isHighDemand = rate >= 75 && dish.likes >= 50;
@@ -478,7 +658,11 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
                           <img
                             src={dish.imageUrl}
                             alt=""
-                            className="h-14 w-14 rounded-2xl object-cover border-2 border-slate-200 shadow-sm"
+                            onError={(event) => {
+                              event.currentTarget.onerror = null;
+                              event.currentTarget.src = "/images/canteen_blurred.jpg";
+                            }}
+                            className="h-16 w-16 rounded-2xl border-2 border-slate-200 bg-white object-contain shadow-sm"
                           />
                           <div>
                             <p className="text-base font-black text-slate-900">{dish.name}</p>
@@ -560,121 +744,6 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
           </div>
         </section>
 
-        {/* Modal: Propose New Candidate Dish */}
-        {showAddModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md">
-            <div className="w-full max-w-lg rounded-3xl border-2 border-amber-300 bg-white p-7 shadow-2xl text-slate-900">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-                <h2 className="text-2xl font-black text-slate-900">Propose Candidate Dish</h2>
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="rounded-xl bg-slate-100 p-2 text-xl font-bold text-slate-600 hover:bg-slate-200"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <form onSubmit={handleAddNewCandidate} className="mt-5 space-y-4">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    Dish Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newDishName}
-                    onChange={(e) => setNewDishName(e.target.value)}
-                    placeholder="e.g. Special Paneer Butter Masala"
-                    className="w-full rounded-2xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-amber-500"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                      Category *
-                    </label>
-                    <select
-                      value={newDishCategory}
-                      onChange={(e) => setNewDishCategory(e.target.value)}
-                      className="w-full rounded-2xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-amber-500"
-                    >
-                      <option value="South Indian Breakfast">South Indian Breakfast</option>
-                      <option value="Lunch Specials">Lunch Specials</option>
-                      <option value="Evening Snacks">Evening Snacks</option>
-                      <option value="Chaat Counter">Chaat Counter</option>
-                      <option value="Desserts & Shakes">Desserts & Shakes</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                      Target Price (₹) *
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min="1"
-                      value={newDishPrice}
-                      onChange={(e) => setNewDishPrice(e.target.value)}
-                      className="w-full rounded-2xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-amber-500"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    Description
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={newDishDesc}
-                    onChange={(e) => setNewDishDesc(e.target.value)}
-                    placeholder="Brief description of the dish..."
-                    className="w-full rounded-2xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-amber-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    Choose Dish Image
-                  </label>
-                  <select
-                    value={newDishImage}
-                    onChange={(e) => setNewDishImage(e.target.value)}
-                    className="w-full rounded-2xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-amber-500"
-                  >
-                    <option value="/images/masala_dosa.jpg">Masala Dosa</option>
-                    <option value="/images/bisi_bele_bath.jpg">Bisi Bele Bath</option>
-                    <option value="/images/curd_rice.jpg">Curd Rice</option>
-                    <option value="/images/parotta.jpg">Parotta</option>
-                    <option value="/images/gobi.jpg">Gobi Manchurian</option>
-                    <option value="/images/panipuri.jpg">Pani Puri</option>
-                    <option value="/images/Ice_cream_with_chocolate_syrup.jpg">Ice Cream with Fudge</option>
-                    <option value="/images/canteen_blurred.jpg">Canteen Special (Default)</option>
-                  </select>
-                </div>
-
-                <div className="flex gap-3 pt-3">
-                  <button
-                    type="submit"
-                    className="flex-1 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 py-3.5 text-base font-black text-white shadow-md hover:brightness-105 active:scale-95"
-                  >
-                    Add to Tomorrow's Poll
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddModal(false)}
-                    className="rounded-2xl border-2 border-slate-300 bg-white px-6 py-3.5 text-sm font-bold text-slate-700 hover:bg-slate-100"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
       </div>
     );
   }
@@ -683,7 +752,7 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
   // CUSTOMER / STUDENT KIOSK MODE (/menu-voting) - 10-Foot Distance
   // ==============================================================
   return (
-    <main className="min-h-screen bg-canteen-order px-4 py-8 text-slate-900 sm:px-8">
+    <main className="min-h-screen bg-white px-4 py-8 text-slate-900 sm:px-8">
       <div className="mx-auto max-w-7xl">
         {/* Top Kiosk Navigation Header */}
         <header className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-slate-200 bg-white/95 p-6 shadow-md backdrop-blur-xl">
@@ -763,14 +832,18 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
                 key={dish.id}
                 className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border-2 border-slate-200 bg-white shadow-md transition-all duration-300 hover:-translate-y-2 hover:border-emerald-400 hover:shadow-2xl"
               >
-                {/* Image Header with Price & Category Chips */}
-                <div className="relative h-56 w-full overflow-hidden bg-slate-100">
+                {/* Image Header with Category Chip */}
+                <div className="relative flex h-60 w-full items-center justify-center overflow-hidden bg-white">
                   <img
                     src={dish.imageUrl}
                     alt={dish.name}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    onError={(event) => {
+                      event.currentTarget.onerror = null;
+                      event.currentTarget.src = "/images/canteen_blurred.jpg";
+                    }}
+                    className="h-full w-full p-2 object-contain"
+                    loading="lazy"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
 
                   <div className="absolute top-4 left-4 rounded-xl border border-slate-200 bg-white/95 px-3.5 py-1.5 shadow">
                     <span className="text-xs font-black uppercase tracking-wider text-amber-700">
@@ -778,9 +851,6 @@ export default function MenuVoting({ management = false }: MenuVotingProps) {
                     </span>
                   </div>
 
-                  <div className="absolute bottom-4 right-4 rounded-2xl border-2 border-amber-300 bg-white/95 px-4 py-1.5 shadow-md">
-                    <span className="text-2xl font-black text-amber-700">₹{dish.price}</span>
-                  </div>
                 </div>
 
                 {/* Content & Live Meter */}

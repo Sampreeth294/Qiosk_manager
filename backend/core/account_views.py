@@ -157,6 +157,13 @@ def initial_setup_view(request):
                 "username": user.get_username(),
                 "is_staff": user.is_staff,
                 "is_superuser": user.is_superuser,
+                "restaurants": [
+                    {
+                        "id": restaurant.pk,
+                        "name": restaurant.name,
+                        "role": RestaurantMembership.Role.OWNER,
+                    }
+                ],
             },
             "restaurant": {"id": restaurant.pk, "name": restaurant.name},
         },

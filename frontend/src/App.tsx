@@ -865,25 +865,31 @@ function Dashboard({ onNavigate }: DashboardProps) {
             </p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
-              Canteen Outlet
-              <select
-                className="mt-1 block min-w-56 rounded-xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-amber-500"
-                value={restaurantId ?? ""}
-                onChange={(event) => {
-                  setDashboardLoading(true);
-                  setDashboardError("");
-                  const selectedId = Number(event.target.value);
-                  storeSelectedRestaurantId(selectedId);
-                  setRestaurantId(selectedId);
-                }}
-                disabled={!restaurants.length}
-              >
-                {restaurants.map((restaurant) => (
-                  <option key={restaurant.id} value={restaurant.id}>{restaurant.name}</option>
-                ))}
-              </select>
-            </label>
+            {restaurants.length > 1 ? (
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                Canteen Outlet
+                <select
+                  className="mt-1 block min-w-56 rounded-xl border-2 border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-amber-500"
+                  value={restaurantId ?? ""}
+                  onChange={(event) => {
+                    setDashboardLoading(true);
+                    setDashboardError("");
+                    const selectedId = Number(event.target.value);
+                    storeSelectedRestaurantId(selectedId);
+                    setRestaurantId(selectedId);
+                  }}
+                >
+                  {restaurants.map((restaurant) => (
+                    <option key={restaurant.id} value={restaurant.id}>{restaurant.name}</option>
+                  ))}
+                </select>
+              </label>
+            ) : restaurants.length === 1 ? (
+              <div className="rounded-xl border-2 border-slate-300 bg-slate-50 px-4 py-3">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Canteen Outlet</p>
+                <p className="mt-1 text-sm font-bold text-slate-900">{restaurants[0].name}</p>
+              </div>
+            ) : null}
             <button
               type="button"
               onClick={() => void refreshDashboard()}

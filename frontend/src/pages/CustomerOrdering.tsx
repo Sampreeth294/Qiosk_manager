@@ -12,7 +12,6 @@ import { rememberRatingOrder } from "../api/ratingOrderLookup";
 type Restaurant = {
   id: number;
   name: string;
-  is_active: boolean;
 };
 
 type MenuCategory = {
@@ -156,19 +155,18 @@ export default function CustomerOrdering() {
   const loadCatalog = useCallback(async () => {
     try {
       const [restaurantData, categoryData, menuData] = await Promise.all([
-        apiRequest<Restaurant[]>("/restaurants/"),
+        apiRequest<Restaurant[]>("/public/restaurants/"),
         apiRequest<MenuCategory[]>("/categories/"),
         apiRequest<ApiMenuItem[]>("/menu-items/"),
       ]);
 
-      const activeRestaurants = restaurantData.filter((r) => r.is_active);
-      setRestaurants(activeRestaurants);
+      setRestaurants(restaurantData);
       setCategories(categoryData.filter((c) => c.is_active));
       setApiMenuItems(menuData.filter((m) => m.is_active));
       setRestaurantId((currentId) =>
-        activeRestaurants.some((r) => String(r.id) === currentId)
+        restaurantData.some((r) => String(r.id) === currentId)
           ? currentId
-          : String(activeRestaurants[0]?.id ?? ""),
+          : String(restaurantData[0]?.id ?? ""),
       );
     } catch (error) {
       setLoadError(
@@ -477,8 +475,15 @@ export default function CustomerOrdering() {
         {/* Restaurant selector if multiple */}
         {restaurants.length > 1 && (
           <div className="mb-6 flex items-center justify-between rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-sm">
-            <span className="text-base font-bold text-slate-800">Selected Canteen:</span>
+            <label
+              htmlFor="customer-restaurant-select"
+              className="text-base font-bold text-slate-800"
+            >
+              Choose a restaurant:
+            </label>
             <select
+              id="customer-restaurant-select"
+              aria-label="Choose a restaurant"
               value={restaurantId}
               onChange={(e) => {
                 setRestaurantId(e.target.value);

@@ -13,6 +13,8 @@ import {
 import { AuthContext, type AuthStatus } from "./AuthContext";
 import type { AuthUser } from "./authService";
 
+const SELECTED_RESTAURANT_KEY = "qiosk-selected-restaurant";
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [status, setStatus] = useState<AuthStatus>("loading");
@@ -49,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (username: string, password: string) => {
       setError("");
       const authenticatedUser = await loginRequest(username, password);
+      window.localStorage.removeItem(SELECTED_RESTAURANT_KEY);
       setUser(authenticatedUser);
       setStatus("authenticated");
     },
@@ -57,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await logoutRequest();
+    window.localStorage.removeItem(SELECTED_RESTAURANT_KEY);
     setUser(null);
     setStatus("anonymous");
     setError("");

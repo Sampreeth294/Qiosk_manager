@@ -1,5 +1,6 @@
 
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { apiRequest } from "../api/apiClient";
 
 interface Restaurant {
@@ -30,6 +31,8 @@ const initialForm: CategoryForm = {
 };
 
 export default function Categories() {
+  const [searchParams] = useSearchParams();
+  const requestedRestaurantId = searchParams.get("restaurant_id") ?? "";
   const [categories, setCategories] = useState<Category[]>([]);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [form, setForm] = useState<CategoryForm>(initialForm);
@@ -53,6 +56,22 @@ export default function Categories() {
 
       setCategories(categoryData);
       setRestaurants(restaurantData);
+      setForm((current) => {
+        const selectedStillExists = restaurantData.some(
+          (restaurant) => String(restaurant.id) === current.restaurant,
+        );
+        if (selectedStillExists) return current;
+
+        const requestedExists = restaurantData.some(
+          (restaurant) => String(restaurant.id) === requestedRestaurantId,
+        );
+        return {
+          ...current,
+          restaurant: requestedExists
+            ? requestedRestaurantId
+            : String(restaurantData[0]?.id ?? ""),
+        };
+      });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to load data."
@@ -60,7 +79,7 @@ export default function Categories() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [requestedRestaurantId]);
 
   // Initial fetch: update state after the asynchronous requests complete.
   useEffect(() => {
@@ -77,6 +96,22 @@ export default function Categories() {
 
         setCategories(categoryData);
         setRestaurants(restaurantData);
+        setForm((current) => {
+          const selectedStillExists = restaurantData.some(
+            (restaurant) => String(restaurant.id) === current.restaurant,
+          );
+          if (selectedStillExists) return current;
+
+          const requestedExists = restaurantData.some(
+            (restaurant) => String(restaurant.id) === requestedRestaurantId,
+          );
+          return {
+            ...current,
+            restaurant: requestedExists
+              ? requestedRestaurantId
+              : String(restaurantData[0]?.id ?? ""),
+          };
+        });
       } catch (err) {
         if (!cancelled) {
           setError(
@@ -95,7 +130,7 @@ export default function Categories() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [requestedRestaurantId]);
 
   function updateForm<K extends keyof CategoryForm>(
     key: K,

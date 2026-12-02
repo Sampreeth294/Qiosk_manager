@@ -238,15 +238,12 @@ def restaurant_list(request):
     include_inactive = (
         request.query_params.get("include_inactive") == "true"
     )
-    if include_inactive:
-        if not request.user.is_authenticated:
-            return Response(
-                {"detail": "Authentication is required."},
-                status=status.HTTP_401_UNAUTHORIZED,
-            )
-        restaurants = _membership_restaurants(request.user)
-    else:
+    if not request.user.is_authenticated:
         restaurants = Restaurant.objects.filter(is_active=True)
+    else:
+        restaurants = _membership_restaurants(request.user)
+        if not include_inactive:
+            restaurants = restaurants.filter(is_active=True)
 
     serializer = RestaurantSerializer(
         restaurants,
@@ -308,9 +305,20 @@ def public_live_display(request):
 
 @api_view(["POST"])
 def create_restaurant(request):
-    if not request.user.is_superuser:
+    creator_membership = RestaurantMembership.objects.filter(
+        user=request.user,
+        is_active=True,
+        role=RestaurantMembership.Role.OWNER,
+    ).first()
+    if creator_membership is None:
+        creator_membership = RestaurantMembership.objects.filter(
+            user=request.user,
+            is_active=True,
+            role=RestaurantMembership.Role.MANAGER,
+        ).first()
+    if not request.user.is_superuser and creator_membership is None:
         return Response(
-            {"detail": "Only a superuser can create restaurants."},
+            {"detail": "Restaurant owner or manager access is required to add an outlet."},
             status=status.HTTP_403_FORBIDDEN,
         )
 
@@ -320,7 +328,15 @@ def create_restaurant(request):
     )
 
     if serializer.is_valid():
-        restaurant = serializer.save()
+        with transaction.atomic():
+            restaurant = serializer.save()
+            if not request.user.is_superuser:
+                RestaurantMembership.objects.create(
+                    user=request.user,
+                    restaurant=restaurant,
+                    role=creator_membership.role,
+                    is_active=True,
+                )
         try:
             mongo_upsert_restaurant({
                 "id": restaurant.id,
@@ -1250,6 +1266,8 @@ def menu_vote_view(request):
                             "id": item.pk,
                             "name": item.name,
                             "category": item.category.name,
+                            "description": item.description,
+                            "price": item.price,
                             "image_url": request.build_absolute_uri(item.image.url) if item.image else None,
                             "eligible": options.filter(pk=item.pk).exists(),
                             "votes": votes.filter(menu_item=item).count(),

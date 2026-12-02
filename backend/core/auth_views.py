@@ -6,14 +6,27 @@ from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
+from .models import RestaurantMembership
 
 
 def _user_profile(user):
+    memberships = RestaurantMembership.objects.filter(
+        user=user,
+        is_active=True,
+    ).select_related("restaurant").order_by("restaurant__name")
     return {
         "id": user.id,
         "username": user.get_username(),
         "is_staff": user.is_staff,
         "is_superuser": user.is_superuser,
+        "restaurants": [
+            {
+                "id": membership.restaurant_id,
+                "name": membership.restaurant.name,
+                "role": membership.role,
+            }
+            for membership in memberships
+        ] if not user.is_superuser else [],
     }
 
 

@@ -298,6 +298,124 @@ class RestaurantMembershipAdminTests(TestCase):
         )
 
 
+class RestaurantCreationApiTests(APITestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.owner = user_model.objects.create_user(
+            username="multi-outlet-owner",
+            password="test-password",
+        )
+        self.manager = user_model.objects.create_user(
+            username="multi-outlet-manager",
+            password="test-password",
+        )
+        self.staff = user_model.objects.create_user(
+            username="multi-outlet-staff",
+            password="test-password",
+        )
+        self.other_user = user_model.objects.create_user(
+            username="different-account-owner",
+            password="test-password",
+        )
+        self.restaurant = Restaurant.objects.create(
+            name="Existing Outlet",
+            address="1 Existing Street",
+        )
+        self.unrelated_restaurant = Restaurant.objects.create(
+            name="Unrelated Outlet",
+            address="2 Unrelated Street",
+        )
+        RestaurantMembership.objects.create(
+            user=self.owner,
+            restaurant=self.restaurant,
+            role=RestaurantMembership.Role.OWNER,
+        )
+        RestaurantMembership.objects.create(
+            user=self.manager,
+            restaurant=self.restaurant,
+            role=RestaurantMembership.Role.MANAGER,
+        )
+        RestaurantMembership.objects.create(
+            user=self.staff,
+            restaurant=self.restaurant,
+            role=RestaurantMembership.Role.STAFF,
+        )
+        RestaurantMembership.objects.create(
+            user=self.other_user,
+            restaurant=self.unrelated_restaurant,
+            role=RestaurantMembership.Role.OWNER,
+        )
+
+    def test_owner_can_create_outlet_attached_to_their_account(self):
+        self.client.force_login(self.owner)
+
+        response = self.client.post(
+            "/api/restaurants/create/",
+            {
+                "name": "New Outlet",
+                "address": "3 New Street",
+                "phone_number": "1234567890",
+                "is_active": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        new_restaurant_id = response.json()["id"]
+        self.assertTrue(
+            RestaurantMembership.objects.filter(
+                user=self.owner,
+                restaurant_id=new_restaurant_id,
+                role=RestaurantMembership.Role.OWNER,
+                is_active=True,
+            ).exists()
+        )
+        visible_ids = {
+            restaurant["id"]
+            for restaurant in self.client.get(
+                "/api/restaurants/?include_inactive=true"
+            ).json()
+        }
+        self.assertEqual(visible_ids, {self.restaurant.id, new_restaurant_id})
+
+    def test_manager_can_create_outlet_with_manager_access(self):
+        self.client.force_login(self.manager)
+
+        response = self.client.post(
+            "/api/restaurants/create/",
+            {
+                "name": "Manager Outlet",
+                "address": "4 Manager Street",
+                "is_active": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(
+            RestaurantMembership.objects.filter(
+                user=self.manager,
+                restaurant_id=response.json()["id"],
+                role=RestaurantMembership.Role.MANAGER,
+                is_active=True,
+            ).exists()
+        )
+
+    def test_staff_cannot_create_outlet(self):
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            "/api/restaurants/create/",
+            {
+                "name": "Staff Outlet",
+                "address": "5 Staff Street",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+
 class AuthenticationApiTests(APITestCase):
     def setUp(self):
         self.user_model = get_user_model()
@@ -327,6 +445,7 @@ class AuthenticationApiTests(APITestCase):
                     "username": self.user.username,
                     "is_staff": True,
                     "is_superuser": False,
+                    "restaurants": [],
                 }
             },
         )
@@ -395,6 +514,7 @@ class AuthenticationApiTests(APITestCase):
                     "username": self.user.username,
                     "is_staff": True,
                     "is_superuser": False,
+                    "restaurants": [],
                 }
             },
         )
@@ -1492,6 +1612,8 @@ class PublicLiveDisplayAndVotingApiTests(APITestCase):
         self.assertEqual(option["votes"], 2)
         self.assertEqual(option["likes"], 1)
         self.assertEqual(option["dislikes"], 1)
+        self.assertEqual(option["description"], self.item.description)
+        self.assertEqual(Decimal(str(option["price"])), Decimal(str(self.item.price)))
 
     def test_guest_vote_rejects_unknown_sentiment(self):
         response = self.client.post(

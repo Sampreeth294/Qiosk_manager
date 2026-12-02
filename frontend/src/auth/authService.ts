@@ -3,6 +3,11 @@ export type AuthUser = {
   username: string;
   is_staff: boolean;
   is_superuser: boolean;
+  restaurants: {
+    id: number;
+    name: string;
+    role: "OWNER" | "STAFF" | "MANAGER";
+  }[];
 };
 
 type UserResponse = {

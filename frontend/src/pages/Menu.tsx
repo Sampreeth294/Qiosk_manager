@@ -1,6 +1,17 @@
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { apiRequest } from "../api/apiClient";
+import {
+  chooseRestaurantId,
+  storeSelectedRestaurantId,
+} from "../api/restaurantSelection";
+
+interface Restaurant {
+  id: number;
+  name: string;
+  is_active: boolean;
+}
 
 interface Category {
   id: number;
@@ -19,6 +30,8 @@ interface MenuItem {
 }
 
 function Menu() {
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [selectedRestaurantId, setSelectedRestaurantId] = useState<number | null>(null);
   const [items, setItems] = useState<MenuItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
 
@@ -41,18 +54,25 @@ function Menu() {
   const [image, setImage] = useState<File | null>(null);
 
   // Load menu items and categories from Django.
-  async function loadData() {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
-      const [itemsData, categoriesData] = await Promise.all([
+      const [itemsData, categoriesData, restaurantData] = await Promise.all([
         apiRequest<MenuItem[]>("/menu-items/?include_inactive=true"),
         apiRequest<Category[]>("/categories/?include_inactive=true"),
+        apiRequest<Restaurant[]>("/restaurants/?include_inactive=true"),
       ]);
 
       setItems(itemsData);
       setCategories(categoriesData);
+      setRestaurants(restaurantData);
+      setSelectedRestaurantId((currentId) => {
+        return chooseRestaurantId(restaurantData, currentId)
+          ?? restaurantData[0]?.id
+          ?? null;
+      });
     } catch {
       setError(
         "Could not load menu data. Check Django, the API URLs, and the backend port."
@@ -60,42 +80,21 @@ function Menu() {
     } finally {
       setLoading(false);
     }
-  }
-
-  // Load initial data without synchronously setting state in the effect.
-  useEffect(() => {
-    let cancelled = false;
-
-    async function fetchInitialData() {
-      try {
-        const [itemsData, categoriesData] = await Promise.all([
-          apiRequest<MenuItem[]>("/menu-items/?include_inactive=true"),
-          apiRequest<Category[]>("/categories/?include_inactive=true"),
-        ]);
-
-        if (cancelled) return;
-
-        setItems(itemsData);
-        setCategories(categoriesData);
-      } catch {
-        if (!cancelled) {
-          setError(
-            "Could not load menu data. Check Django, the API URLs, and the backend port."
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void fetchInitialData();
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  useEffect(() => {
+    void Promise.resolve().then(loadData);
+  }, [loadData]);
+
+  const restaurantCategories = categories.filter(
+    (category) => category.restaurant === selectedRestaurantId,
+  );
+  const restaurantCategoryIds = new Set(
+    restaurantCategories.map((category) => category.id),
+  );
+  const restaurantItems = items.filter((item) =>
+    restaurantCategoryIds.has(item.category),
+  );
 
   // Clear the form and its file input.
   function resetForm() {
@@ -291,6 +290,7 @@ function Menu() {
 
           <button
             type="button"
+            disabled={selectedRestaurantId === null}
             onClick={() => {
               if (showForm) {
                 handleCancel();
@@ -301,12 +301,42 @@ function Menu() {
                 setShowForm(true);
               }
             }}
-            className="rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 px-6 py-3.5 text-base font-black text-slate-950 shadow-lg shadow-amber-500/25 transition hover:brightness-110 active:scale-95"
+            className="rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 px-6 py-3.5 text-base font-black text-slate-950 shadow-lg shadow-amber-500/25 transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {showForm ? "Cancel" : "+ Add Menu Item"}
           </button>
         </div>
       </div>
+
+      {restaurants.length > 1 && (
+        <label className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm font-semibold text-slate-700 shadow-sm">
+          Menu for restaurant
+          <select
+            aria-label="Select restaurant menu"
+            value={selectedRestaurantId ?? ""}
+            onChange={(event) => {
+              const nextRestaurantId = Number(event.target.value);
+              storeSelectedRestaurantId(nextRestaurantId);
+              setSelectedRestaurantId(nextRestaurantId);
+              if (showForm) handleCancel();
+              setSuccess("");
+            }}
+            className="min-w-60 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-900"
+          >
+            {restaurants.map((restaurant) => (
+              <option key={restaurant.id} value={restaurant.id}>
+                {restaurant.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {!loading && restaurants.length === 0 && (
+        <p className="rounded-lg bg-amber-50 p-4 text-amber-800">
+          No restaurant access is available for this account.
+        </p>
+      )}
 
       {/* Error message */}
       {error && (
@@ -408,16 +438,23 @@ function Menu() {
               >
                 <option value="">Select a category</option>
 
-                {categories.map((category) => (
+                {restaurantCategories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
                   </option>
                 ))}
               </select>
 
-              {categories.length === 0 && !loading && (
+              {restaurantCategories.length === 0 && !loading && (
                 <p className="mt-2 text-sm text-amber-700">
-                  No categories found. Create a category in Django Admin.
+                  No categories are set up for this restaurant yet.{" "}
+                  <Link
+                    to={`/admin/categories?restaurant_id=${selectedRestaurantId}`}
+                    className="font-semibold underline hover:text-amber-900"
+                  >
+                    Create a category
+                  </Link>{" "}
+                  before adding menu items.
                 </p>
               )}
             </div>
@@ -500,7 +537,7 @@ function Menu() {
           <div className="flex flex-wrap gap-3 border-t border-slate-100 pt-5">
             <button
               type="submit"
-              disabled={saving || categories.length === 0}
+              disabled={saving || restaurantCategories.length === 0}
               className="rounded-lg bg-violet-600 px-5 py-3 font-medium text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving
@@ -527,7 +564,7 @@ function Menu() {
         <h4 className="text-lg font-semibold">All Menu Items</h4>
 
         <span className="rounded-full bg-violet-100 px-4 py-2 text-sm font-medium text-violet-700">
-          {items.length} menu items
+          {restaurantItems.length} menu items
         </span>
       </div>
 
@@ -539,7 +576,7 @@ function Menu() {
       )}
 
       {/* Empty state */}
-      {!loading && !error && items.length === 0 && (
+      {!loading && !error && restaurantItems.length === 0 && (
         <div className="rounded-xl border border-slate-200 bg-white p-10 text-center">
           <h4 className="text-lg font-semibold">No menu items yet</h4>
           <p className="mt-2 text-sm text-slate-500">
@@ -549,7 +586,7 @@ function Menu() {
       )}
 
       {/* Menu items table */}
-      {!loading && items.length > 0 && (
+      {!loading && restaurantItems.length > 0 && (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -564,7 +601,7 @@ function Menu() {
               </thead>
 
               <tbody className="divide-y divide-slate-100">
-                {items.map((item) => (
+                {restaurantItems.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-50">
                     {/* Food name and image */}
                     <td className="px-6 py-4">

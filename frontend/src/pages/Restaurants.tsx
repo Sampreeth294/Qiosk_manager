@@ -1,6 +1,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "../api/apiClient";
+import { useAuth } from "../auth/useAuth";
+import { storeSelectedRestaurantId } from "../api/restaurantSelection";
 
 interface Restaurant {
   id: number;
@@ -40,6 +42,13 @@ function Stat({
 }
 
 export default function Restaurants() {
+  const { user } = useAuth();
+  const canCreateRestaurant = Boolean(
+    user?.is_superuser ||
+      user?.restaurants.some(
+        (restaurant) => restaurant.role === "OWNER" || restaurant.role === "MANAGER",
+      ),
+  );
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [form, setForm] = useState<RestaurantForm>(initialForm);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -136,10 +145,13 @@ export default function Restaurants() {
         ? `/restaurants/${editingId}/update/`
         : "/restaurants/create/";
 
-      await apiRequest<Restaurant>(url, {
+      const savedRestaurant = await apiRequest<Restaurant>(url, {
         method: editingId !== null ? "PATCH" : "POST",
         body: JSON.stringify(payload),
       });
+      if (editingId === null) {
+        storeSelectedRestaurantId(savedRestaurant.id);
+      }
 
       setMessage(
         editingId !== null
@@ -254,7 +266,14 @@ export default function Restaurants() {
           />
         </section>
 
+        {!canCreateRestaurant && (
+          <p className="rounded-lg bg-amber-50 p-4 text-amber-800">
+            Only a restaurant owner or manager can add another outlet to this account.
+          </p>
+        )}
+
         {/* Add and edit restaurant form */}
+        {canCreateRestaurant && (
         <section className="rounded-xl border bg-white p-6 shadow-sm">
           <h2 className="mb-5 text-xl font-semibold">
             {editingId !== null ? "Edit Restaurant" : "Add Restaurant"}
@@ -370,6 +389,7 @@ export default function Restaurants() {
             </div>
           </form>
         </section>
+        )}
 
         {/* Restaurant list */}
         <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
