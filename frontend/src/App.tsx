@@ -34,6 +34,7 @@ import CustomerManagement from "./pages/CustomerManagement";
 import AdminLogin from "./pages/AdminLogin";
 import FoodRatingForm from "./pages/FoodRatingForm";
 import CustomerEntry from "./pages/CustomerEntry";
+import ServerMonitor from "./pages/ServerMonitor";
 import {
   InitialSetupPage,
   InvitationAcceptPage,
@@ -102,6 +103,7 @@ const navigation = [
     group: "MANAGEMENT",
   },
   { name: "Settings", path: "/admin/settings", symbol: "⚙", group: "SYSTEM" },
+  { name: "Server Monitor", path: "/admin/server", symbol: "🖥", group: "SYSTEM" },
   { name: "Change Password", path: "/admin/password", symbol: "🔒", group: "SYSTEM" },
   {
     name: "Purchase Orders",
@@ -245,6 +247,7 @@ const pageDescriptions: Record<string, string> = {
   Ratings: "Review customer ratings and feedback.",
   Reports: "Review restaurant performance reports.",
   Settings: "Manage your application preferences.",
+  "Server Monitor": "A1 main server health, Azure connectivity and synchronization status.",
 };
 
 function AdminLayout() {
@@ -296,6 +299,8 @@ function AdminLayout() {
         return <Orders />;
       case "Settings":
         return <Settings />;
+      case "Server Monitor":
+        return <ServerMonitor />;
       case "Change Password":
         return <PasswordChangePage />;
       case "Reports":
