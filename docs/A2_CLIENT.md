@@ -180,7 +180,7 @@ Do **not** run these until Azure Sync API is deployed and both A1 and A2 have `A
 
 1. Connect **Laptop 1 (A1)** to Hotspot/Wi-Fi A and **Laptop 2 (A2)** to a completely separate mobile hotspot B (no shared LAN).
 2. Confirm neither laptop can ping or reach the other's local IP/ports (`8090`, `8190`).
-3. On A1, run `register_peer --device-id A2 --role CLIENT` and `sync_snapshot`. Wait ~10 s and confirm A2's `/order` page displays A1's menu items with placeholder images and matching ObjectIds.
+3. On A1, make sure `.env` has `SYNC_INBOUND_ENABLED=true` (otherwise A1 never receives A2's orders), restart with `docker compose up -d backend worker`, then run `register_peer --device-id A2 --role CLIENT` and `sync_snapshot`. Wait ~10 s and confirm A2's `/order` page displays A1's menu items with placeholder images and matching ObjectIds.
 4. Disconnect A2 from Hotspot B (offline). Place two orders on A2 (`A2-01`, `A2-02`), restart A2 (`docker compose restart backend worker`), and confirm **Client Monitor** shows `Pending: 2`, `Internet: Disconnected`, `Azure: Disconnected`.
 5. Reconnect A2 to Hotspot B. Confirm **Client Monitor** transitions to `Azure: Connected` and `Synced: 2`, and confirm A1's **Orders / Kitchen Display** shows `A2-01` and `A2-02` within a few polling cycles.
 6. Advance `A2-01` status on A1 (`CONFIRMED` → `PREPARING` → `READY`), and confirm A2's local UI updates via A2's own WebSocket.
@@ -195,6 +195,7 @@ Do **not** run these until Azure Sync API is deployed and both A1 and A2 have `A
 | `AZURE NOT CONFIGURED` | `AZURE_SYNC_API_URL` is blank in `a2/.env`. Queued orders stay safe as `PENDING`. |
 | `AUTH FAILED` | `SYNC_DEVICE_SECRET` in `a2/.env` does not match Key Vault `device-secret-a2`. Update `a2/.env` and restart `backend` and `worker`. |
 | `403` on menu/inventory/settings | Expected on A2 (`QIOSK_DEVICE_ROLE=CLIENT`); edit catalog/inventory only on A1. |
+| `Inbound rejected > 0` | An event's handler failed (bad payload or a business constraint). Its writes were rolled back and it is kept in `InboundEvent` (`status=REJECTED`) with the reason, so one bad event never blocks the feed. |
 | `Inbound conflicts > 0` | A stale/backward status or unauthorized client catalog write was rejected and logged in `InboundEvent` (`status=CONFLICT`) without skipping the cursor. |
 
 **Security notes:**

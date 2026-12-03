@@ -141,6 +141,7 @@ def sync_summary():
         "inbound_received": InboundEvent.objects.filter(status=InboundEvent.Status.RECEIVED).count(),
         "inbound_applied": InboundEvent.objects.filter(status=InboundEvent.Status.APPLIED).count(),
         "inbound_conflict": InboundEvent.objects.filter(status=InboundEvent.Status.CONFLICT).count(),
+        "inbound_rejected": InboundEvent.objects.filter(status=InboundEvent.Status.REJECTED).count(),
     }
 
 

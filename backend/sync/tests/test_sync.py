@@ -446,10 +446,10 @@ class InboundTests(MockAzureMixin, BaseSyncTest):
         self.assertEqual(receive_event(self.a2_envelope(entityVersion=-1))[1], "INVALID")
         self.assertEqual(InboundEvent.objects.get().status, "RECEIVED")
 
-    def test_failing_handler_rolls_back_the_inbound_event(self):
+    def test_failing_handler_rolls_back_and_is_recorded_rejected(self):
         from sync import inbound
 
-        Device.objects.create(device_id="A2", name="Client", role="CLIENT")
+        Device.objects.update_or_create(device_id="A2", defaults={"name": "Client", "role": "CLIENT"})
 
         def broken(event):
             MenuCategory.objects.create(restaurant=self.restaurant, name="Half-applied")
@@ -457,12 +457,69 @@ class InboundTests(MockAzureMixin, BaseSyncTest):
 
         env = self.a2_envelope(eventType="TEST_BROKEN_EVENT")
         with mock.patch.dict(inbound._HANDLERS, {"TEST_BROKEN_EVENT": broken}):
-            with self.assertRaises(RuntimeError):
-                receive_event(env)
-        self.assertFalse(InboundEvent.objects.filter(event_id=env["eventId"]).exists())
+            event, outcome = receive_event(env)
+        self.assertEqual(outcome, "REJECTED")
+        # The handler's business write was rolled back...
         self.assertFalse(MenuCategory.objects.filter(name="Half-applied").exists())
-        # Not lost: the next pull stores it again (cursor was not advanced).
-        self.assertEqual(receive_event(env)[1], "STORED")
+        # ...but the event is kept, visibly, with the reason (never dropped).
+        stored = InboundEvent.objects.get(event_id=env["eventId"])
+        self.assertEqual(stored.status, InboundEvent.Status.REJECTED)
+        self.assertIn("RuntimeError: handler failed", stored.error)
+        self.assertEqual(receive_event(env)[1], "DUPLICATE")
+
+    def test_business_constraint_error_is_not_mistaken_for_a_duplicate(self):
+        from django.db import IntegrityError
+
+        from sync import inbound
+
+        Device.objects.update_or_create(device_id="A2", defaults={"name": "Client", "role": "CLIENT"})
+
+        def violates(event):
+            raise IntegrityError("E11000 duplicate key error collection: core_order")
+
+        env = self.a2_envelope(eventType="TEST_CONSTRAINT_EVENT")
+        with mock.patch.dict(inbound._HANDLERS, {"TEST_CONSTRAINT_EVENT": violates}):
+            _, outcome = receive_event(env)
+        self.assertEqual(outcome, "REJECTED")
+        self.assertEqual(InboundEvent.objects.get(event_id=env["eventId"]).status, "REJECTED")
+
+    def test_transient_database_error_is_retried_not_rejected(self):
+        from pymongo.errors import AutoReconnect
+
+        from sync import inbound
+
+        Device.objects.update_or_create(device_id="A2", defaults={"name": "Client", "role": "CLIENT"})
+
+        def flaky(event):
+            raise AutoReconnect("connection lost")
+
+        env = self.a2_envelope(eventType="TEST_FLAKY_EVENT")
+        with mock.patch.dict(inbound._HANDLERS, {"TEST_FLAKY_EVENT": flaky}):
+            with self.assertRaises(AutoReconnect):
+                receive_event(env)
+        # Nothing recorded: the cursor is not advanced, so it is fetched again.
+        self.assertFalse(InboundEvent.objects.filter(event_id=env["eventId"]).exists())
+
+    def test_one_bad_event_does_not_block_the_inbound_feed(self):
+        from sync import inbound
+
+        Device.objects.update_or_create(device_id="A2", defaults={"name": "Client", "role": "CLIENT"})
+        a2 = AzureSyncTransport(base_url=self.azure_url, device_id="A2", secret="a2-secret")
+        bad = self.a2_envelope(eventType="TEST_POISON_EVENT", entityId="p-1")
+        good = self.a2_envelope(entityId="g-1")
+        a2.send_operations([bad, good])
+
+        def poison(event):
+            raise KeyError("name")
+
+        with mock.patch.dict(inbound._HANDLERS, {"TEST_POISON_EVENT": poison}):
+            with override_settings(SYNC_INBOUND_ENABLED=True):
+                worker = self.worker()
+                worker.run_cycle()
+        statuses = dict(InboundEvent.objects.values_list("event_id", "status"))
+        self.assertEqual(statuses[uuid.UUID(bad["eventId"])], "REJECTED")
+        self.assertIn(uuid.UUID(good["eventId"]), statuses)
+        self.assertEqual(SyncState.load().inbound_cursor, "2")
 
     def test_worker_pulls_events_published_by_other_device_through_azure(self):
         Device.objects.create(device_id="A2", name="Client", role="CLIENT")

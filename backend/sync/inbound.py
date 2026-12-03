@@ -9,10 +9,11 @@ skipping the cursor, and broadcasts local WebSocket updates on commit.
 import logging
 from datetime import datetime
 
-from django.db import IntegrityError
+from django.db import DatabaseError, IntegrityError
 from django.db.models import Max
 from django.utils import timezone
 from django_mongodb_backend.transaction import atomic as mongo_atomic
+from pymongo.errors import PyMongoError
 
 from core.ids import is_object_id, to_object_id
 from core.models import Order
@@ -132,6 +133,49 @@ def _try_apply_event(event):
     event.save(update_fields=["status", "error", "processed_at"])
 
 
+def _is_transient(exc):
+    """Database/connection problems: retry later; never mark the event failed."""
+    return isinstance(exc, (DatabaseError, PyMongoError)) and not isinstance(exc, IntegrityError)
+
+
+def _event_fields(env):
+    return dict(
+        event_id=env["eventId"],
+        operation_id=env["operationId"],
+        event_type=env["eventType"],
+        source_device_id=env["sourceDeviceId"],
+        entity_type=env["entityType"],
+        entity_id=env["entityId"],
+        entity_version=env["entityVersion"],
+        schema_version=env["schemaVersion"],
+        occurred_at=datetime.fromisoformat(env["occurredAt"]),
+        payload=env["payload"],
+        cloud_sequence=env.get("cloudSequence"),
+    )
+
+
+def _record_handler_failure(event_id, exc, env=None):
+    """Keep a visible REJECTED record of an event whose handler failed.
+
+    The business writes were rolled back with the failed transaction. Recording
+    the failure (instead of re-raising) stops one bad event from blocking the
+    inbound feed forever, and it is never silently dropped.
+    """
+    reason = f"Handler failed: {type(exc).__name__}: {exc}"[:2000]
+    logger.error("Inbound event %s rejected: %s", event_id, reason)
+    with mongo_atomic():
+        event = InboundEvent.objects.filter(event_id=event_id).first()
+        if event is None:
+            if env is None:
+                return None
+            event = InboundEvent(**_event_fields(env))
+        event.status = InboundEvent.Status.REJECTED
+        event.error = reason
+        event.processed_at = timezone.now()
+        event.save()
+    return event
+
+
 def _broadcast_order_if_applied(event):
     if event.status != InboundEvent.Status.APPLIED or event.entity_type != "order":
         return
@@ -166,11 +210,17 @@ def process_pending_inbound(*, source_device_id=None, entity_type=None, entity_i
     for item in waiting:
         if _HANDLERS.get(item.event_type) is None:
             continue
-        with mongo_atomic():
-            fresh = InboundEvent.objects.filter(pk=item.pk, status=InboundEvent.Status.RECEIVED).first()
-            if fresh is None:
-                continue
-            _try_apply_event(fresh)
+        try:
+            with mongo_atomic():
+                fresh = InboundEvent.objects.filter(pk=item.pk, status=InboundEvent.Status.RECEIVED).first()
+                if fresh is None:
+                    continue
+                _try_apply_event(fresh)
+        except Exception as exc:
+            if _is_transient(exc):
+                raise
+            _record_handler_failure(item.event_id, exc)
+            continue
         if fresh.status == InboundEvent.Status.APPLIED:
             applied += 1
             _broadcast_order_if_applied(fresh)
@@ -196,22 +246,16 @@ def receive_event(env):
 
     try:
         with mongo_atomic():
-            event = InboundEvent.objects.create(
-                event_id=env["eventId"],
-                operation_id=env["operationId"],
-                event_type=env["eventType"],
-                source_device_id=env["sourceDeviceId"],
-                entity_type=env["entityType"],
-                entity_id=env["entityId"],
-                entity_version=env["entityVersion"],
-                schema_version=env["schemaVersion"],
-                occurred_at=datetime.fromisoformat(env["occurredAt"]),
-                payload=env["payload"],
-                cloud_sequence=env.get("cloudSequence"),
-            )
+            event = InboundEvent.objects.create(**_event_fields(env))
             _try_apply_event(event)
-    except IntegrityError:
-        return None, "DUPLICATE"
+    except Exception as exc:
+        if _is_transient(exc):
+            raise  # cursor not advanced: the event is fetched again
+        if isinstance(exc, IntegrityError) and InboundEvent.objects.filter(event_id=env["eventId"]).exists():
+            return None, "DUPLICATE"  # stored concurrently by another worker
+        # The handler failed (bad payload, or a business constraint such as a
+        # unique index). Its writes were rolled back; keep a visible record.
+        return _record_handler_failure(env["eventId"], exc, env), "REJECTED"
 
     if event.status == InboundEvent.Status.APPLIED:
         _broadcast_order_if_applied(event)
