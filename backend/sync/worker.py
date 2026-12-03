@@ -48,9 +48,10 @@ S = SyncOperation.Status
 UNSYNCED = [S.PENDING, S.PROCESSING, S.FAILED, S.CONFLICT]
 
 
-def backoff_seconds(attempt):
+def backoff_seconds(attempt, cap=None):
     base = conf.backoff_base_seconds() * (2 ** max(attempt - 1, 0))
-    return min(base, conf.backoff_max_seconds()) * random.uniform(0.8, 1.2)
+    cap = conf.backoff_max_seconds() if cap is None else cap
+    return min(base, cap) * random.uniform(0.8, 1.2)
 
 
 def check_internet(timeout=3):
@@ -231,7 +232,7 @@ class SyncWorker:
     def _mark_disconnected(self, status, error):
         self.azure_connected = False
         self.offline_attempts += 1
-        delay = backoff_seconds(self.offline_attempts)
+        delay = backoff_seconds(self.offline_attempts, cap=conf.offline_probe_max_seconds())
         self.next_probe_at = time.monotonic() + delay
         _update_state(
             azure_status=status,
@@ -324,9 +325,17 @@ class SyncWorker:
         state = SyncState.load()
         try:
             events, cursor = self.transport.fetch_events(state.inbound_cursor)
-        except (Unavailable, AuthFailed, Retryable, BadAcknowledgement) as exc:
-            logger.warning("Inbound fetch failed: %s", exc)
+        except AuthFailed as exc:
+            self._mark_disconnected(SyncState.AzureStatus.AUTH_FAILED, exc)
             return 0
+        except (Unavailable, Retryable, BadAcknowledgement) as exc:
+            # The pull is often the only Azure call while nothing is queued,
+            # so its failure must show in the status, not only in the log.
+            logger.warning("Inbound fetch failed: %s", exc)
+            self._mark_disconnected(SyncState.AzureStatus.DISCONNECTED, exc)
+            return 0
+        now = timezone.now()
+        _update_state(azure_checked_at=now, last_azure_success_at=now)
         stored = 0
         for env in events:
             _, outcome = receive_event(env)

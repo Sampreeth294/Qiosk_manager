@@ -80,6 +80,16 @@ def backoff_max_seconds():
     return _int("SYNC_BACKOFF_MAX_SECONDS", 900)
 
 
+def offline_probe_max_seconds():
+    """Longest wait between health probes while Azure is unreachable.
+
+    Kept short (unlike SYNC_BACKOFF_MAX_SECONDS, which spaces out retries of
+    one failing operation) so a device reconnects soon after the network
+    returns. A probe is one small signed GET.
+    """
+    return _int("SYNC_OFFLINE_PROBE_MAX_SECONDS", 30)
+
+
 def lease_seconds():
     return _int("SYNC_LEASE_SECONDS", 120)
 

@@ -8,6 +8,7 @@ resources are involved.
 import json
 import socket
 import threading
+import time
 import uuid
 from datetime import timedelta
 from decimal import Decimal
@@ -299,6 +300,44 @@ class WorkerTests(MockAzureMixin, BaseSyncTest):
         worker.next_probe_at = 0
         worker.run_cycle()
         self.assertEqual(SyncOperation.objects.filter(status=S.SYNCED).count(), 2)
+
+    def test_offline_probe_wait_is_capped_so_reconnect_is_prompt(self):
+        # A long outage must not push the next health probe out to
+        # SYNC_BACKOFF_MAX_SECONDS (900 s): the device should notice the
+        # network is back within SYNC_OFFLINE_PROBE_MAX_SECONDS.
+        with override_settings(SYNC_BACKOFF_BASE_SECONDS=5, SYNC_OFFLINE_PROBE_MAX_SECONDS=30):
+            worker = self.worker(url=f"http://127.0.0.1:{free_port()}")
+            for _ in range(10):
+                worker.next_probe_at = 0
+                worker.run_cycle()
+            wait = worker.next_probe_at - time.monotonic()
+        self.assertEqual(worker.offline_attempts, 10)
+        self.assertLessEqual(wait, 30 * 1.2 + 1)
+        self.assertGreater(wait, 0)
+
+    def test_failed_pull_marks_azure_disconnected_when_queue_is_empty(self):
+        # Nothing to send: the pull is the only Azure call, so its failure
+        # must show on the monitor instead of a stale CONNECTED.
+        with override_settings(SYNC_INBOUND_ENABLED=True):
+            worker = self.worker()
+            worker.run_cycle()
+            self.assertEqual(SyncState.load().azure_status, "CONNECTED")
+            worker.transport.base_url = f"http://127.0.0.1:{free_port()}"
+            worker.run_cycle()
+        state = SyncState.load()
+        self.assertEqual(state.azure_status, "DISCONNECTED")
+        self.assertFalse(worker.azure_connected)
+        self.assertIn("unreachable", state.last_error)
+
+    def test_successful_pull_refreshes_last_azure_success(self):
+        with override_settings(SYNC_INBOUND_ENABLED=True):
+            worker = self.worker()
+            worker.run_cycle()
+            before = SyncState.load().last_azure_success_at
+            worker.run_cycle()
+        after = SyncState.load().last_azure_success_at
+        self.assertIsNotNone(before)
+        self.assertGreater(after, before)
 
     def test_interrupted_upload_is_recovered_after_restart(self):
         self.create_order()
