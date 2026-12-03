@@ -157,7 +157,25 @@ az role assignment create --assignee-object-id "$ID_PRINCIPAL" --assignee-princi
 # Unique per deploy, so an update always rolls out a new revision.
 TAG="$(git -C "$SERVICE_DIR" rev-parse --short HEAD 2>/dev/null || echo local)-$(date +%Y%m%d%H%M%S)"
 IMAGE="$ACR.azurecr.io/qiosk-sync-api:$TAG"
-az acr build -r "$ACR" -t "qiosk-sync-api:$TAG" "$SERVICE_DIR" --only-show-errors
+# Build in Azure (ACR Tasks) when allowed. Some subscriptions, e.g. Azure for
+# Students, block ACR Tasks: then build with local Docker and push.
+if [[ "${BUILD_MODE:-auto}" != "local" ]] \
+   && az acr build -r "$ACR" -t "qiosk-sync-api:$TAG" "$SERVICE_DIR" --only-show-errors; then
+  :
+else
+  echo "Building the image with local Docker instead (ACR Tasks not available)."
+  DOCKER="${DOCKER:-docker}"
+  if ! $DOCKER info >/dev/null 2>&1; then
+    DOCKER="sudo docker"   # this user is not in the docker group yet
+  fi
+  $DOCKER build -t "$IMAGE" "$SERVICE_DIR"
+  # Short-lived (about 3 h) registry token from the current az login; no
+  # admin user or password is enabled on the registry.
+  az acr login -n "$ACR" --expose-token --query accessToken -o tsv --only-show-errors \
+    | $DOCKER login "$ACR.azurecr.io" -u 00000000-0000-0000-0000-000000000000 --password-stdin
+  $DOCKER push "$IMAGE"
+  $DOCKER logout "$ACR.azurecr.io" >/dev/null 2>&1 || true
+fi
 
 step "Container Apps environment $ENVIRONMENT"
 if ! exists az containerapp env show -g "$RG" -n "$ENVIRONMENT"; then
