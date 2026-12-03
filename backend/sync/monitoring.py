@@ -114,6 +114,7 @@ def system_status():
         "process_threads": proc.num_threads(),
         "process_pid": proc.pid,
         "python_version": platform.python_version(),
+        "os_platform": platform.platform(),
         "host_uptime_seconds": int(time.time() - psutil.boot_time()),
         "backend_uptime_seconds": int(time.time() - PROCESS_STARTED_AT),
     }
@@ -138,6 +139,9 @@ def sync_summary():
         "oldest_unsynced_at": _iso(oldest_pending),
         "last_acknowledged_at": _iso(agg["last_acknowledged"]),
         "inbound_received": InboundEvent.objects.filter(status=InboundEvent.Status.RECEIVED).count(),
+        "inbound_applied": InboundEvent.objects.filter(status=InboundEvent.Status.APPLIED).count(),
+        "inbound_conflict": InboundEvent.objects.filter(status=InboundEvent.Status.CONFLICT).count(),
+        "inbound_rejected": InboundEvent.objects.filter(status=InboundEvent.Status.REJECTED).count(),
     }
 
 
@@ -157,7 +161,11 @@ def worker_status(state):
 def device_info():
     device = Device.objects.filter(is_local=True).first()
     if device is None:
-        return {"registered": False, "device_id": conf.device_id()}
+        return {
+            "registered": False,
+            "device_id": conf.device_id(),
+            "role": conf.device_role(),
+        }
     return {
         "registered": True,
         "device_id": device.device_id,
@@ -181,7 +189,7 @@ def device_info():
 def derive_states(db, internet, state, sync, worker, configured):
     states = []
     if db["connected"]:
-        states.append("LOCAL SERVER ONLINE")
+        states.append("LOCAL CLIENT ONLINE" if conf.is_client_device() else "LOCAL SERVER ONLINE")
         if not db.get("transactions"):
             states.append("DATABASE NOT A REPLICA SET")
     else:
@@ -218,6 +226,8 @@ def full_status():
             "online": True,
             "backend_healthy": db["connected"],
             "app_version": conf.app_version(),
+            "device_id": conf.device_id(),
+            "role": conf.device_role(),
             "debug": settings.DEBUG,
         },
         "database": db,

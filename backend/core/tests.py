@@ -2361,3 +2361,168 @@ class PublicOrderWebSocketTests(TransactionTestCase):
         connected, close_code = await communicator.connect()
         self.assertFalse(connected)
         self.assertEqual(close_code, 4403)
+
+
+class ClientOrderNumberingAndOwnershipTests(APITestCase):
+    def setUp(self):
+        self.restaurant = Restaurant.objects.create(name="A2 Canteen", address="Campus")
+        self.other_restaurant = Restaurant.objects.create(name="Other Canteen", address="Annex")
+        self.category = MenuCategory.objects.create(restaurant=self.restaurant, name="Tiffin")
+        self.item = MenuItem.objects.create(category=self.category, name="Idli", price="30.00")
+        self.other_category = MenuCategory.objects.create(restaurant=self.other_restaurant, name="Snacks")
+        self.other_item = MenuItem.objects.create(category=self.other_category, name="Vada", price="20.00")
+
+    def test_a2_orders_use_a2_prefix_per_restaurant_and_keep_a1_isolated(self):
+        with self.settings(QIOSK_DEVICE_ROLE="CLIENT", SYNC_DEVICE_ID="A2"):
+            r1 = self.client.post(
+                "/api/orders/create/",
+                {
+                    "restaurant": self.restaurant.pk,
+                    "order_type": "TAKEAWAY",
+                    "items": [{"menu_item": self.item.pk, "quantity": 1}],
+                },
+                format="json",
+            )
+            r2 = self.client.post(
+                "/api/orders/create/",
+                {
+                    "restaurant": self.restaurant.pk,
+                    "order_type": "TAKEAWAY",
+                    "items": [{"menu_item": self.item.pk, "quantity": 1}],
+                },
+                format="json",
+            )
+            r_other = self.client.post(
+                "/api/orders/create/",
+                {
+                    "restaurant": self.other_restaurant.pk,
+                    "order_type": "TAKEAWAY",
+                    "items": [{"menu_item": self.other_item.pk, "quantity": 1}],
+                },
+                format="json",
+            )
+
+        self.assertEqual(r1.status_code, 201)
+        self.assertEqual(r1.data["display_order_number"], "A2-01")
+        self.assertEqual(r1.data["owner_device_id"], "A2")
+        self.assertEqual(r2.data["display_order_number"], "A2-02")
+        self.assertEqual(r_other.data["display_order_number"], "A2-01")
+
+        # Synced A2-01/A2-02 orders on A1 must not break A1's A-01 sequence.
+        with self.settings(QIOSK_DEVICE_ROLE="SERVER", SYNC_DEVICE_ID="A1"):
+            a1 = self.client.post(
+                "/api/orders/create/",
+                {
+                    "restaurant": self.restaurant.pk,
+                    "order_type": "TAKEAWAY",
+                    "items": [{"menu_item": self.item.pk, "quantity": 1}],
+                },
+                format="json",
+            )
+        self.assertEqual(a1.status_code, 201)
+        self.assertEqual(a1.data["display_order_number"], "A-01")
+        self.assertEqual(a1.data["owner_device_id"], "A1")
+
+    def test_legacy_order_without_owner_defaults_to_a1(self):
+        legacy = Order.objects.create(restaurant=self.restaurant)
+        self.assertEqual(legacy.owner_device_id, "")
+        self.assertEqual(legacy.effective_owner_device_id, "A1")
+
+
+class A2PermissionAndPlaceholderTests(APITestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_superuser(
+            username="a2-owner",
+            email="a2owner@example.com",
+            password="strong-password",
+        )
+        self.restaurant = Restaurant.objects.create(name="Client Rest", address="Campus")
+        RestaurantMembership.objects.create(
+            user=self.owner,
+            restaurant=self.restaurant,
+            role=RestaurantMembership.Role.OWNER,
+        )
+        self.category = MenuCategory.objects.create(restaurant=self.restaurant, name="Snacks")
+        self.item = MenuItem.objects.create(
+            category=self.category,
+            name="Dosa",
+            price="45.00",
+            image="menu_items/dosa.jpg",
+        )
+
+    def test_a2_blocks_admin_menu_edit_and_procurement_but_allows_orders_and_views(self):
+        self.client.force_login(self.owner)
+        with self.settings(QIOSK_DEVICE_ROLE="CLIENT", SYNC_DEVICE_ID="A2"):
+            blocked = [
+                self.client.post("/api/restaurants/create/", {"name": "X", "address": "Y"}, format="json"),
+                self.client.patch(f"/api/restaurants/{self.restaurant.pk}/update/", {"name": "Z"}, format="json"),
+                self.client.post("/api/categories/create/", {"restaurant": self.restaurant.pk, "name": "C"}, format="json"),
+                self.client.patch(f"/api/categories/{self.category.pk}/update/", {"name": "C2"}, format="json"),
+                self.client.post("/api/menu-items/create/", {"category": self.category.pk, "name": "I", "price": "10.00"}, format="json"),
+                self.client.patch(f"/api/menu-items/{self.item.pk}/update/", {"price": "99.00"}, format="json"),
+                self.client.patch(f"/api/settings/{self.restaurant.pk}/", {"currency": "USD"}, format="json"),
+                self.client.get(f"/api/inventory/ingredients/?restaurant_id={self.restaurant.pk}"),
+                self.client.get(f"/api/suppliers/?restaurant_id={self.restaurant.pk}"),
+                self.client.get(f"/api/purchase-orders/?restaurant_id={self.restaurant.pk}"),
+                self.client.get(f"/api/expenses/?restaurant_id={self.restaurant.pk}"),
+                self.client.post("/api/auth/setup/", {}, format="json"),
+                self.client.post("/api/users/", {"restaurant_id": self.restaurant.pk}, format="json"),
+            ]
+            for resp in blocked:
+                self.assertEqual(resp.status_code, 403, resp.content)
+
+            # Allowed operations on A2
+            role_resp = self.client.get("/api/device/role/")
+            self.assertEqual(role_resp.status_code, 200)
+            self.assertEqual(role_resp.data, {"device_role": "CLIENT", "device_id": "A2"})
+
+            menu_resp = self.client.get("/api/menu-items/")
+            self.assertEqual(menu_resp.status_code, 200)
+            self.assertIsNone(menu_resp.data[0]["image_url"])
+            self.assertIsNone(menu_resp.data[0]["image"])
+
+            order_resp = self.client.post(
+                "/api/orders/create/",
+                {
+                    "restaurant": self.restaurant.pk,
+                    "order_type": "TAKEAWAY",
+                    "items": [{"menu_item": self.item.pk, "quantity": 1}],
+                },
+                format="json",
+            )
+            self.assertEqual(order_resp.status_code, 201)
+            status_resp = self.client.patch(
+                f"/api/orders/{order_resp.data['id']}/status/",
+                {"status": "CONFIRMED"},
+                format="json",
+            )
+            self.assertEqual(status_resp.status_code, 200)
+
+        # On SERVER (A1), image_url continues returning /media/...
+        with self.settings(QIOSK_DEVICE_ROLE="SERVER", SYNC_DEVICE_ID="A1"):
+            menu_a1 = self.client.get("/api/menu-items/")
+            self.assertEqual(menu_a1.status_code, 200)
+            self.assertEqual(menu_a1.data[0]["image_url"], "/media/menu_items/dosa.jpg")
+
+    def test_assign_restaurant_membership_for_local_a2_staff(self):
+        from io import StringIO
+        from django.core.management import call_command
+
+        staff = get_user_model().objects.create_user(
+            username="a2-cashier",
+            email="cashier@example.com",
+            password="strong-password",
+        )
+        call_command(
+            "assign_restaurant_membership",
+            "--username",
+            "a2-cashier",
+            "--role",
+            "STAFF",
+            "--restaurant-id",
+            str(self.restaurant.pk),
+            stdout=StringIO(),
+        )
+        membership = RestaurantMembership.objects.get(user=staff, restaurant=self.restaurant)
+        self.assertEqual(membership.role, RestaurantMembership.Role.STAFF)
+        self.assertTrue(membership.is_active)

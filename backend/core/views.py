@@ -68,6 +68,7 @@ from sync.signals import ORDER_STATUS_EVENTS, explicit_capture, record_order_eve
 from .restaurant_permissions import (
     accessible_restaurant_ids,
     has_restaurant_role,
+    server_only_denial,
 )
 
 
@@ -217,10 +218,24 @@ def mongodb_status_view(request):
     return Response(mongo_stats)
 
 
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def device_role_view(request):
+    from sync import conf
+
+    return Response({
+        "device_role": conf.device_role(),
+        "device_id": conf.device_id(),
+    })
+
+
 @transaction.non_atomic_requests
 @api_view(["POST"])
 @permission_classes([IsAdminUser])
 def mongodb_sync_view(request):
+    denied = server_only_denial()
+    if denied:
+        return denied
     counts = sync_all_data_to_mongodb()
     mongo_stats = check_mongo_health()
     return Response({
@@ -308,6 +323,9 @@ def public_live_display(request):
 
 @api_view(["POST"])
 def create_restaurant(request):
+    denied = server_only_denial("Restaurants can only be created on the main server (A1).")
+    if denied:
+        return denied
     creator_membership = RestaurantMembership.objects.filter(
         user=request.user,
         is_active=True,
@@ -367,6 +385,9 @@ def create_restaurant(request):
 
 @api_view(["PATCH"])
 def update_restaurant(request, pk):
+    denied = server_only_denial("Restaurants can only be edited on the main server (A1).")
+    if denied:
+        return denied
     restaurant = get_object_or_404(Restaurant, pk=pk)
     denied = _membership_denial(
         request,
@@ -454,6 +475,9 @@ def menu_category_list(request):
 
 @api_view(["POST"])
 def create_category(request):
+    denied = server_only_denial("Menu categories can only be edited on the main server (A1).")
+    if denied:
+        return denied
     serializer = MenuCategorySerializer(
         data=request.data,
         context={"request": request},
@@ -496,6 +520,9 @@ def create_category(request):
 
 @api_view(["PATCH"])
 def update_category(request, pk):
+    denied = server_only_denial("Menu categories can only be edited on the main server (A1).")
+    if denied:
+        return denied
     category = get_object_or_404(
         MenuCategory,
         pk=pk,
@@ -603,6 +630,9 @@ def menu_item_list(request):
 
 @api_view(["POST"])
 def create_menu_item(request):
+    denied = server_only_denial("Menu items can only be edited on the main server (A1).")
+    if denied:
+        return denied
     serializer = MenuItemSerializer(
         data=request.data,
         context={"request": request},
@@ -650,6 +680,9 @@ def create_menu_item(request):
 
 @api_view(["PATCH"])
 def update_menu_item(request, pk):
+    denied = server_only_denial("Menu items can only be edited on the main server (A1).")
+    if denied:
+        return denied
     menu_item = get_object_or_404(
         MenuItem,
         pk=pk,
@@ -1211,6 +1244,10 @@ def menu_vote_view(request):
     manage = request.query_params.get("manage") == "true"
 
     if manage or request.method in {"PATCH", "DELETE"}:
+        if request.method in {"PATCH", "DELETE"}:
+            denied = server_only_denial("Voting administration is only available on the main server (A1).")
+            if denied:
+                return denied
         if not request.user.is_authenticated:
             return Response(
                 {"detail": "Authentication is required for voting administration."},
@@ -1252,6 +1289,9 @@ def menu_vote_view(request):
     )
 
     if request.method == "GET":
+        from sync import conf
+
+        is_client = conf.is_client_device()
         if manage:
             votes = MenuVote.objects.filter(
                 restaurant=restaurant,
@@ -1276,7 +1316,7 @@ def menu_vote_view(request):
                             "category": item.category.name,
                             "description": item.description,
                             "price": item.price,
-                            "image_url": item.image.url if item.image else None,
+                            "image_url": None if is_client else (item.image.url if item.image else None),
                             "eligible": options.filter(pk=item.pk).exists(),
                             "votes": votes.filter(menu_item=item).count(),
                             "likes": votes.filter(
@@ -1331,7 +1371,7 @@ def menu_vote_view(request):
                         "name": item.name,
                         "description": item.description,
                         "category": item.category.name,
-                        "image_url": item.image.url if item.image else None,
+                        "image_url": None if is_client else (item.image.url if item.image else None),
                         "price": item.price,
                         **(
                             {
@@ -1711,6 +1751,10 @@ def restaurant_settings_view(request, restaurant_id=None):
     setting = _ensure_restaurant_setting(restaurant)
     if request.method == "GET":
         return Response(RestaurantSettingSerializer(setting).data)
+
+    denied = server_only_denial("Settings can only be changed on the main server (A1).")
+    if denied:
+        return denied
 
     payload = dict(request.data)
     payload.pop("restaurant_id", None)

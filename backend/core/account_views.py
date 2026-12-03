@@ -39,7 +39,7 @@ from .models import (
     RestaurantMembership,
     RestaurantSetupState,
 )
-from .restaurant_permissions import has_restaurant_role
+from .restaurant_permissions import has_restaurant_role, server_only_denial
 
 logger = logging.getLogger(__name__)
 INVITATION_TTL = timedelta(hours=24)
@@ -74,6 +74,9 @@ def _password_errors(password, user):
 @permission_classes([AllowAny])
 @csrf_protect
 def initial_setup_view(request):
+    denied = server_only_denial("Initial setup is only available on the main server (A1).")
+    if denied:
+        return denied
     if request.method == "GET":
         return Response({"available": True})
 
@@ -355,6 +358,10 @@ def restaurant_users_view(request):
             "memberships": users,
         })
 
+    denied = server_only_denial("Staff invitations are only available on the main server (A1).")
+    if denied:
+        return denied
+
     if _limited(request, "staff-invitation", limit=15):
         return Response({"detail": "Too many invitation requests. Try again later."}, status=429)
     actor = RestaurantMembership.objects.filter(
@@ -441,6 +448,9 @@ def restaurant_users_view(request):
 @api_view(["PATCH"])
 @csrf_protect
 def restaurant_user_detail_view(request, membership_id):
+    denied = server_only_denial("Staff user administration is only available on the main server (A1).")
+    if denied:
+        return denied
     if not request.user.is_authenticated:
         return Response({"detail": "Authentication is required."}, status=401)
     with transaction.atomic():

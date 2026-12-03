@@ -37,23 +37,29 @@ def os_description():
 
 
 class Command(BaseCommand):
-    help = "Register this server as the local sync device (default: A1 / SERVER)."
+    help = "Register this machine as the local sync device (SERVER or CLIENT)."
 
     def add_arguments(self, parser):
-        parser.add_argument("--device-id", default=conf.device_id())
-        parser.add_argument("--name", default=getattr(settings, "SYNC_DEVICE_NAME", "Qiosk Main Server"))
-        parser.add_argument("--role", default=Device.Role.SERVER, choices=Device.Role.values)
-        parser.add_argument("--device-type", default="Primary Server")
+        parser.add_argument("--device-id", default=None)
+        parser.add_argument("--name", default=None)
+        parser.add_argument("--role", default=None, choices=Device.Role.values)
+        parser.add_argument("--device-type", default=None)
 
     @transaction.atomic
     def handle(self, *args, **opts):
-        Device.objects.filter(is_local=True).exclude(device_id=opts["device_id"]).update(is_local=False)
+        role = opts["role"] or conf.device_role()
+        device_id = opts["device_id"] or conf.device_id()
+        name = opts["name"] or conf.device_name()
+        device_type = opts["device_type"] or (
+            "Client Device" if role == Device.Role.CLIENT else "Primary Server"
+        )
+        Device.objects.filter(is_local=True).exclude(device_id=device_id).update(is_local=False)
         device, created = Device.objects.update_or_create(
-            device_id=opts["device_id"],
+            device_id=device_id,
             defaults={
-                "name": opts["name"],
-                "role": opts["role"],
-                "device_type": opts["device_type"],
+                "name": name,
+                "role": role,
+                "device_type": device_type,
                 "operating_system": os_description(),
                 "software_version": conf.app_version(),
                 "is_local": True,

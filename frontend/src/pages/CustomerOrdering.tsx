@@ -78,7 +78,10 @@ const formatPrice = (price: number) =>
   }).format(price);
 
 // Helper to provide canteen image fallback based on item name
-function resolveItemImage(name: string, apiUrl: string | null): string {
+const PLACEHOLDER_IMAGE = "/images/menu-placeholder.svg";
+
+function resolveItemImage(name: string, apiUrl: string | null, isClientDevice = false): string {
+  if (isClientDevice) return PLACEHOLDER_IMAGE;
   if (apiUrl) return apiUrl;
   const n = name.toLowerCase();
   if (n.includes("masala dosa") || n.includes("dosa")) return "/images/masala_dosa.jpg";
@@ -142,6 +145,7 @@ export default function CustomerOrdering() {
   const [createdOrder, setCreatedOrder] = useState<CreatedOrder | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("UPI");
   const [isListening, setIsListening] = useState(false);
+  const [isClientDevice, setIsClientDevice] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 
   // Live clock for kiosk header
@@ -154,12 +158,16 @@ export default function CustomerOrdering() {
 
   const loadCatalog = useCallback(async () => {
     try {
-      const [restaurantData, categoryData, menuData] = await Promise.all([
+      const [restaurantData, categoryData, menuData, roleInfo] = await Promise.all([
         apiRequest<Restaurant[]>("/public/restaurants/"),
         apiRequest<MenuCategory[]>("/categories/"),
         apiRequest<ApiMenuItem[]>("/menu-items/"),
+        apiRequest<{ device_role: "SERVER" | "CLIENT" }>("/device/role/").catch(() => ({
+          device_role: "SERVER" as const,
+        })),
       ]);
 
+      setIsClientDevice(roleInfo.device_role === "CLIENT");
       setRestaurants(restaurantData);
       setCategories(categoryData.filter((c) => c.is_active));
       setApiMenuItems(menuData.filter((m) => m.is_active));
@@ -201,12 +209,12 @@ export default function CustomerOrdering() {
               categoryId: category.id,
               description: item.description,
               price: Number(item.price),
-              imageUrl: resolveItemImage(item.name, item.image_url),
+              imageUrl: resolveItemImage(item.name, item.image_url, isClientDevice),
             },
           ]
         : [];
     });
-  }, [apiMenuItems, restaurantCategories]);
+  }, [apiMenuItems, restaurantCategories, isClientDevice]);
 
   const categoryOptions = useMemo(
     () => [
@@ -626,8 +634,11 @@ export default function CustomerOrdering() {
                     {/* Dish Photo Container */}
                     <div className="relative h-60 w-full overflow-hidden bg-slate-100">
                       <img
-                        src={item.imageUrl || "/images/canteen_blurred.jpg"}
+                        src={item.imageUrl || PLACEHOLDER_IMAGE}
                         alt={item.name}
+                        onError={(e) => {
+                          e.currentTarget.src = PLACEHOLDER_IMAGE;
+                        }}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-108"
                         loading="lazy"
                       />
@@ -779,7 +790,14 @@ export default function CustomerOrdering() {
                 cart.map(({ item, quantity }) => (
                   <div key={item.id} className="flex items-center justify-between rounded-2xl bg-slate-50 p-4 border border-slate-200">
                     <div className="flex items-center gap-3">
-                      <img src={item.imageUrl || "/images/canteen_blurred.jpg"} alt="" className="h-14 w-14 rounded-xl object-cover" />
+                      <img
+                        src={item.imageUrl || PLACEHOLDER_IMAGE}
+                        alt=""
+                        onError={(e) => {
+                          e.currentTarget.src = PLACEHOLDER_IMAGE;
+                        }}
+                        className="h-14 w-14 rounded-xl object-cover"
+                      />
                       <div>
                         <p className="font-bold text-slate-900 text-base">{item.name}</p>
                         <p className="text-sm font-semibold text-amber-700">{formatPrice(item.price)} each</p>

@@ -3,7 +3,14 @@ import { apiRequest } from "../api/apiClient";
 
 type SystemStatus = {
   generated_at: string;
-  server: { online: boolean; backend_healthy: boolean; app_version: string; debug: boolean };
+  server: {
+    online: boolean;
+    backend_healthy: boolean;
+    app_version: string;
+    device_id?: string;
+    role?: string;
+    debug: boolean;
+  };
   database: {
     connected: boolean;
     engine: string;
@@ -38,6 +45,8 @@ type SystemStatus = {
     last_ack_at: string | null;
     last_cycle_at: string | null;
     inbound_received: number;
+    inbound_applied?: number;
+    inbound_conflict?: number;
   };
   worker: { alive: boolean; worker_id: string; activity: string; started_at: string | null; heartbeat_at: string | null };
   device: {
@@ -69,6 +78,7 @@ type SystemStatus = {
     process_threads: number;
     process_pid: number;
     python_version: string;
+    os_platform?: string;
     host_uptime_seconds: number;
     backend_uptime_seconds: number;
   };
@@ -91,6 +101,7 @@ const POLL_MS = 10000;
 
 const STATE_STYLES: Record<string, string> = {
   "LOCAL SERVER ONLINE": "border-emerald-300 bg-emerald-50 text-emerald-900",
+  "LOCAL CLIENT ONLINE": "border-emerald-300 bg-emerald-50 text-emerald-900",
   "SYNCHRONIZATION COMPLETED": "border-emerald-300 bg-emerald-50 text-emerald-900",
   "SYNCHRONIZATION IN PROGRESS": "border-sky-300 bg-sky-50 text-sky-900",
   "SYNCHRONIZATION PENDING": "border-amber-300 bg-amber-50 text-amber-900",
@@ -177,7 +188,7 @@ export default function ServerMonitor() {
       setError(null);
     } catch (requestError) {
       // The backend itself may be down: say so instead of showing stale "online".
-      setError(requestError instanceof Error ? requestError.message : "Unable to reach the local server.");
+      setError(requestError instanceof Error ? requestError.message : "Unable to reach the local backend.");
     }
   }, []);
 
@@ -212,22 +223,24 @@ export default function ServerMonitor() {
       <section className="rounded-2xl border border-slate-200 bg-white p-8 text-sm shadow-sm">
         {error ? (
           <p role="alert" className="font-bold text-rose-700">
-            LOCAL SERVER UNREACHABLE: {error}
+            LOCAL DEVICE UNREACHABLE: {error}
           </p>
         ) : (
-          <p className="text-slate-500">Loading server status...</p>
+          <p className="text-slate-500">Loading device status...</p>
         )}
       </section>
     );
   }
 
   const { network, sync, worker, device, system } = status;
+  const effectiveRole = device.role ?? status.server.role ?? "SERVER";
+  const isClient = effectiveRole === "CLIENT";
 
   return (
     <div className="space-y-6">
       {error && (
         <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800">
-          Lost contact with the local server ({error}). Showing data from {lastFetched?.toLocaleTimeString()}.
+          Lost contact with the local backend ({error}). Showing data from {lastFetched?.toLocaleTimeString()}.
         </p>
       )}
 
@@ -258,8 +271,8 @@ export default function ServerMonitor() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
-        <Card title="Server">
-          <Row label="Local server" value="Online" ok={status.server.online} />
+        <Card title={isClient ? "Client device" : "Server"}>
+          <Row label="Local device" value="Online" ok={status.server.online} />
           <Row label="Backend health" value={status.server.backend_healthy ? "Healthy" : "Degraded"} ok={status.server.backend_healthy} />
           <Row
             label="MongoDB"
@@ -300,15 +313,17 @@ export default function ServerMonitor() {
           <Row label="Oldest unsynced" value={formatTime(sync.oldest_unsynced_at)} />
           <Row label="Total operations" value={sync.total} />
           <Row label="Inbound awaiting apply" value={sync.inbound_received} />
+          <Row label="Inbound applied" value={sync.inbound_applied ?? 0} />
+          <Row label="Inbound conflicts" value={sync.inbound_conflict ?? 0} />
         </Card>
 
         <Card title="Device">
           <Row label="Device ID" value={device.device_id} ok={device.registered} />
+          <Row label="Role" value={device.registered ? `${effectiveRole} · ${device.device_type}` : effectiveRole} />
+          <Row label="Operating system" value={device.operating_system ?? system.os_platform ?? "Unknown"} />
           {device.registered ? (
             <>
               <Row label="Name" value={device.name} />
-              <Row label="Role" value={`${device.role} · ${device.device_type}`} />
-              <Row label="Operating system" value={device.operating_system} />
               <Row label="App version" value={device.software_version} />
               <Row label="Connection" value={device.connection_status} />
               <Row

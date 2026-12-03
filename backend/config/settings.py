@@ -252,6 +252,23 @@ LOGGING = {
     },
 }
 
-# Azure synchronization (Phase 1: A1 main server). See backend/.env.example.
-SYNC_DEVICE_ID = os.getenv("SYNC_DEVICE_ID", "A1")
-SYNC_DEVICE_NAME = os.getenv("SYNC_DEVICE_NAME", "Qiosk Main Server")
+# Device role and Azure synchronization (SERVER = A1, CLIENT = A2).
+QIOSK_DEVICE_ROLE = (os.getenv("QIOSK_DEVICE_ROLE", "SERVER") or "SERVER").strip().upper()
+if QIOSK_DEVICE_ROLE not in {"SERVER", "CLIENT"}:
+    raise ImproperlyConfigured(
+        f"QIOSK_DEVICE_ROLE must be 'SERVER' or 'CLIENT', got {QIOSK_DEVICE_ROLE!r}."
+    )
+
+_DEFAULT_DEVICE_ID = "A2" if QIOSK_DEVICE_ROLE == "CLIENT" else "A1"
+_DEFAULT_DEVICE_NAME = (
+    "Qiosk Client Device" if QIOSK_DEVICE_ROLE == "CLIENT" else "Qiosk Main Server"
+)
+SYNC_DEVICE_ID = os.getenv("SYNC_DEVICE_ID", _DEFAULT_DEVICE_ID) or _DEFAULT_DEVICE_ID
+SYNC_DEVICE_NAME = os.getenv("SYNC_DEVICE_NAME", _DEFAULT_DEVICE_NAME) or _DEFAULT_DEVICE_NAME
+if "SYNC_INBOUND_ENABLED" in os.environ and os.environ["SYNC_INBOUND_ENABLED"].strip() != "":
+    SYNC_INBOUND_ENABLED = os.environ["SYNC_INBOUND_ENABLED"].strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }

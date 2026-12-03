@@ -3,6 +3,8 @@ export type AuthUser = {
   username: string;
   is_staff: boolean;
   is_superuser: boolean;
+  device_role?: "SERVER" | "CLIENT";
+  device_id?: string;
   restaurants: {
     id: string;
     name: string;

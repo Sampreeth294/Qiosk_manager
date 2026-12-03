@@ -728,10 +728,10 @@ export default function POS() {
                     <div>
                       <div className="relative h-32 w-full overflow-hidden rounded-2xl bg-slate-100 border border-slate-200">
                         <img
-                          src={product.imageUrl || "/images/canteen_blurred.jpg"}
+                          src={product.imageUrl || "/images/menu-placeholder.svg"}
                           alt={product.name}
                           onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).src = "/images/canteen_blurred.jpg";
+                            (e.currentTarget as HTMLImageElement).src = "/images/menu-placeholder.svg";
                           }}
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
