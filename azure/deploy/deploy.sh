@@ -60,13 +60,29 @@ done
 step "Resource group $RG ($LOCATION)"
 az group create -n "$RG" -l "$LOCATION" --only-show-errors -o none
 
-step "Cosmos DB for MongoDB $COSMOS (free tier: 1000 RU/s + 25 GB)"
-if ! exists az cosmosdb show -g "$RG" -n "$COSMOS"; then
+# Cosmos DB may live in a different region than the rest (some regions run
+# out of Cosmos capacity). Set COSMOS_LOCATION in names.env to change it.
+COSMOS_LOCATION="${COSMOS_LOCATION:-$LOCATION}"
+step "Cosmos DB for MongoDB $COSMOS in $COSMOS_LOCATION (free tier: 1000 RU/s + 25 GB)"
+COSMOS_STATE="$(az cosmosdb show -g "$RG" -n "$COSMOS" --query provisioningState -o tsv 2>/dev/null || true)"
+if [[ "$COSMOS_STATE" == "Failed" ]]; then
+  echo "Cosmos DB account $COSMOS is in a Failed state (it is empty). Delete it, then re-run:" >&2
+  echo "  az cosmosdb delete -g $RG -n $COSMOS --yes" >&2
+  exit 1
+fi
+if [[ -z "$COSMOS_STATE" ]]; then
   # Only one free-tier account is allowed per subscription.
-  az cosmosdb create -g "$RG" -n "$COSMOS" --kind MongoDB --server-version 6.0 \
+  if ! az cosmosdb create -g "$RG" -n "$COSMOS" --kind MongoDB --server-version 6.0 \
     --enable-free-tier true --default-consistency-level Session \
-    --locations regionName="$LOCATION" failoverPriority=0 isZoneRedundant=false \
-    --only-show-errors -o none
+    --locations regionName="$COSMOS_LOCATION" failoverPriority=0 isZoneRedundant=false \
+    --only-show-errors -o none; then
+    echo >&2
+    echo "Cosmos DB could not be created in $COSMOS_LOCATION (often: no capacity in that region)." >&2
+    echo "Delete the failed account, pick another allowed region in $NAMES_FILE" >&2
+    echo "(COSMOS_LOCATION=..., and a new COSMOS=... name), then re-run:" >&2
+    echo "  az cosmosdb delete -g $RG -n $COSMOS --yes" >&2
+    exit 1
+  fi
 fi
 if ! exists az cosmosdb mongodb database show -g "$RG" -a "$COSMOS" -n "$DB_NAME"; then
   # Shared database throughput, kept at the free 1000 RU/s.
