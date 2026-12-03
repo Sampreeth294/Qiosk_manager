@@ -84,6 +84,15 @@ if [[ -z "$COSMOS_STATE" ]]; then
     exit 1
   fi
 fi
+# New free-tier accounts can come up as MongoDB 3.6 even when 6.0 is
+# requested; the Sync API needs 4.2 or later (see sync-api/requirements.txt).
+COSMOS_VERSION="$(az cosmosdb show -g "$RG" -n "$COSMOS" --query apiProperties.serverVersion -o tsv)"
+if [[ "$COSMOS_VERSION" == "3.2" || "$COSMOS_VERSION" == "3.6" || "$COSMOS_VERSION" == "4.0" ]]; then
+  echo "Cosmos DB reports MongoDB $COSMOS_VERSION; upgrading the account to 4.2..."
+  az resource update --ids "$(az cosmosdb show -g "$RG" -n "$COSMOS" --query id -o tsv)" \
+    --set properties.apiProperties.serverVersion=4.2 --only-show-errors -o none
+  echo "The upgrade can take a few minutes to reach every Cosmos DB node."
+fi
 if ! exists az cosmosdb mongodb database show -g "$RG" -a "$COSMOS" -n "$DB_NAME"; then
   # Shared database throughput, kept at the free 1000 RU/s.
   az cosmosdb mongodb database create -g "$RG" -a "$COSMOS" -n "$DB_NAME" \
