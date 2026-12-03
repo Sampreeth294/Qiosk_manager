@@ -80,7 +80,7 @@ class AzureSyncTransport:
         headers = sign_request(self.secret, self.device_id, method, signed_path, body)
         headers["Content-Type"] = "application/json"
         headers["Accept"] = "application/json"
-        headers["User-Agent"] = f"qiosk-a1-sync/{conf.app_version()}"
+        headers["User-Agent"] = f"qiosk-sync/{conf.app_version()}"
         request = urllib.request.Request(
             self.base_url + path,
             data=body if method != "GET" else None,

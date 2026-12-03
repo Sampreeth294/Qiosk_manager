@@ -437,7 +437,7 @@ class InboundTests(MockAzureMixin, BaseSyncTest):
         return env
 
     def test_inbound_validation_dedup_and_device_checks(self):
-        env = self.a2_envelope()
+        env = self.a2_envelope(eventType="UNREGISTERED_EVENT")
         self.assertEqual(receive_event(env)[1], "UNKNOWN_DEVICE")
         Device.objects.create(device_id="A2", name="Client", role="CLIENT")
         self.assertEqual(receive_event(env)[1], "STORED")
@@ -512,3 +512,416 @@ class MonitoringApiTests(BaseSyncTest):
     def test_mongodb_full_sync_endpoint_requires_admin(self):
         r = self.client.post("/api/mongodb/sync/")
         self.assertIn(r.status_code, (401, 403))
+
+    def test_status_reports_client_role_neutrally_on_a2(self):
+        self.client.force_login(self.admin)
+        with override_settings(
+            QIOSK_DEVICE_ROLE="CLIENT",
+            SYNC_DEVICE_ID="A2",
+            SYNC_DEVICE_NAME="Qiosk Client Device",
+            SYNC_DEVICE_SECRET="a2-secret",
+        ):
+            call_command("register_device", stdout=StringIO())
+            data = self.client.get("/api/system/status/").json()
+        self.assertEqual(data["server"]["role"], "CLIENT")
+        self.assertEqual(data["device"]["device_id"], "A2")
+        self.assertEqual(data["device"]["role"], "CLIENT")
+        self.assertIn("LOCAL CLIENT ONLINE", data["states"])
+        self.assertNotIn("LOCAL SERVER ONLINE", data["states"])
+        self.assertIn("os_platform", data["system"])
+        self.assertIn("inbound_applied", data["sync"])
+        self.assertIn("inbound_conflict", data["sync"])
+
+
+class RoleConfigurationTests(TestCase):
+    def test_explicit_inbound_setting_overrides_role_default(self):
+        from sync import conf
+
+        with override_settings(QIOSK_DEVICE_ROLE="CLIENT"):
+            if hasattr(conf.settings, "SYNC_INBOUND_ENABLED"):
+                # Verify override_settings explicitly wins when set
+                with override_settings(SYNC_INBOUND_ENABLED=False):
+                    self.assertFalse(conf.inbound_enabled())
+            with override_settings(SYNC_INBOUND_ENABLED=True):
+                self.assertTrue(conf.inbound_enabled())
+            with override_settings(SYNC_INBOUND_ENABLED=False):
+                self.assertFalse(conf.inbound_enabled())
+
+    def test_client_role_defaults_in_settings_module(self):
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        backend_dir = Path(__file__).resolve().parents[2]
+        env = {
+            **os.environ,
+            "QIOSK_DEVICE_ROLE": "CLIENT",
+            "DJANGO_DEBUG": "True",
+        }
+        env.pop("SYNC_DEVICE_ID", None)
+        env.pop("SYNC_DEVICE_NAME", None)
+        env.pop("SYNC_INBOUND_ENABLED", None)
+        out = subprocess.check_output(
+            [
+                sys.executable,
+                "-c",
+                "import os, django; os.environ.setdefault('DJANGO_SETTINGS_MODULE','config.settings');"
+                "django.setup(); from sync import conf; import json;"
+                "print(json.dumps({'role': conf.device_role(), 'id': conf.device_id(), "
+                "'name': conf.device_name(), 'inbound': conf.inbound_enabled(), "
+                "'poll': conf.poll_seconds()}))",
+            ],
+            cwd=backend_dir,
+            env=env,
+            text=True,
+        )
+        data = json.loads(out)
+        self.assertEqual(data["role"], "CLIENT")
+        self.assertEqual(data["id"], "A2")
+        self.assertEqual(data["name"], "Qiosk Client Device")
+        self.assertTrue(data["inbound"])
+        self.assertEqual(data["poll"], 5)
+
+        # Explicit SYNC_INBOUND_ENABLED=false wins over CLIENT role default.
+        env["SYNC_INBOUND_ENABLED"] = "false"
+        out2 = subprocess.check_output(
+            [
+                sys.executable,
+                "-c",
+                "import os, django; os.environ.setdefault('DJANGO_SETTINGS_MODULE','config.settings');"
+                "django.setup(); from sync import conf; print(conf.inbound_enabled())",
+            ],
+            cwd=backend_dir,
+            env=env,
+            text=True,
+        )
+        self.assertEqual(out2.strip(), "False")
+
+    def test_register_device_uses_client_role_defaults(self):
+        with override_settings(
+            QIOSK_DEVICE_ROLE="CLIENT",
+            SYNC_DEVICE_ID="A2",
+            SYNC_DEVICE_NAME="Qiosk Client Device",
+            SYNC_DEVICE_SECRET="a2-secret",
+        ):
+            call_command("register_device", stdout=StringIO())
+            dev = Device.objects.get(device_id="A2")
+            self.assertEqual(dev.role, Device.Role.CLIENT)
+            self.assertEqual(dev.name, "Qiosk Client Device")
+            self.assertEqual(dev.device_type, "Client Device")
+            self.assertTrue(dev.is_local)
+
+    def test_transport_user_agent_is_role_neutral(self):
+        transport = AzureSyncTransport(base_url="https://sync.example.invalid", device_id="A2", secret="sec")
+        with mock.patch("urllib.request.urlopen") as urlopen_mock:
+            urlopen_mock.return_value.__enter__.return_value.status = 200
+            urlopen_mock.return_value.__enter__.return_value.read.return_value = b"{}"
+            urlopen_mock.return_value.__enter__.return_value.headers = {"X-Qiosk-Signature": "sig"}
+            with mock.patch("sync.transport.verify_response", return_value=True):
+                transport.health()
+            req = urlopen_mock.call_args[0][0]
+            self.assertTrue(req.headers["User-agent"].startswith("qiosk-sync/"))
+
+
+class InboundHandlerTests(BaseSyncTest):
+    def setUp(self):
+        super().setUp()
+        self.peer_a2, _ = Device.objects.get_or_create(
+            device_id="A2",
+            defaults={"name": "Qiosk Client Device", "role": Device.Role.CLIENT},
+        )
+        SyncOperation.objects.all().delete()
+
+    def _env(self, *, source="A2", event_type, entity_type, entity_id, version=1, op_type="CREATE", payload):
+        return {
+            "eventId": str(uuid.uuid4()),
+            "operationId": str(uuid.uuid4()),
+            "eventType": event_type,
+            "sourceDeviceId": source,
+            "entityType": entity_type,
+            "entityId": str(entity_id),
+            "entityVersion": version,
+            "operationType": op_type,
+            "occurredAt": timezone.now().isoformat(),
+            "schemaVersion": 1,
+            "payload": payload,
+        }
+
+    def test_order_created_upserts_with_same_object_ids_and_no_echo_loop(self):
+        from bson import ObjectId
+
+        order_oid = ObjectId()
+        item_oid = ObjectId()
+        order_uuid = str(uuid.uuid4())
+        env = self._env(
+            event_type="ORDER_CREATED",
+            entity_type="order",
+            entity_id=order_oid,
+            version=1,
+            op_type="CREATE",
+            payload={
+                "id": str(order_oid),
+                "order_number": order_uuid,
+                "display_order_number": "A2-01",
+                "display_order_date": timezone.now().date().isoformat(),
+                "restaurant_id": str(self.restaurant.pk),
+                "order_type": "TAKEAWAY",
+                "status": "PENDING",
+                "payment_status": "PENDING",
+                "table_number": "",
+                "total_amount": "60.00",
+                "items": [
+                    {
+                        "id": str(item_oid),
+                        "order_id": str(order_oid),
+                        "menu_item_id": str(self.item.pk),
+                        "item_name": self.item.name,
+                        "unit_price": "30.00",
+                        "quantity": 2,
+                        "subtotal": "60.00",
+                    }
+                ],
+            },
+        )
+        ev, outcome = receive_event(env)
+        self.assertEqual(outcome, "STORED")
+        self.assertEqual(ev.status, InboundEvent.Status.APPLIED)
+        order = Order.objects.get(pk=order_oid)
+        self.assertEqual(order.items.get().pk, item_oid)
+        self.assertEqual(order.total_amount, Decimal("60.00"))
+        # No echo loop: outbound SyncOperation queue remains empty.
+        self.assertEqual(SyncOperation.objects.count(), 0)
+        # Duplicate delivery does nothing.
+        self.assertEqual(receive_event(env)[1], "DUPLICATE")
+        self.assertEqual(Order.objects.count(), 1)
+
+    def test_version_gap_waits_and_retries_when_earlier_version_arrives(self):
+        from bson import ObjectId
+
+        order_oid = ObjectId()
+        item_oid = ObjectId()
+        order_uuid = str(uuid.uuid4())
+        base_payload = {
+            "id": str(order_oid),
+            "order_number": order_uuid,
+            "display_order_number": "A2-02",
+            "display_order_date": timezone.now().date().isoformat(),
+            "restaurant_id": str(self.restaurant.pk),
+            "order_type": "TAKEAWAY",
+            "status": "PENDING",
+            "payment_status": "PENDING",
+            "table_number": "",
+            "total_amount": "30.00",
+            "items": [
+                {
+                    "id": str(item_oid),
+                    "order_id": str(order_oid),
+                    "menu_item_id": str(self.item.pk),
+                    "item_name": self.item.name,
+                    "unit_price": "30.00",
+                    "quantity": 1,
+                    "subtotal": "30.00",
+                }
+            ],
+        }
+        v2 = self._env(
+            event_type="KITCHEN_STATUS_CHANGED",
+            entity_type="order",
+            entity_id=order_oid,
+            version=2,
+            op_type="UPDATE",
+            payload={**base_payload, "status": "CONFIRMED"},
+        )
+        ev2, outcome2 = receive_event(v2)
+        self.assertEqual(outcome2, "STORED")
+        self.assertEqual(ev2.status, InboundEvent.Status.RECEIVED)
+        self.assertFalse(Order.objects.filter(pk=order_oid).exists())
+
+        v1 = self._env(
+            event_type="ORDER_CREATED",
+            entity_type="order",
+            entity_id=order_oid,
+            version=1,
+            op_type="CREATE",
+            payload=base_payload,
+        )
+        ev1, outcome1 = receive_event(v1)
+        self.assertEqual(outcome1, "STORED")
+        self.assertEqual(ev1.status, InboundEvent.Status.APPLIED)
+        ev2.refresh_from_db()
+        self.assertEqual(ev2.status, InboundEvent.Status.APPLIED)
+        self.assertEqual(Order.objects.get(pk=order_oid).status, "CONFIRMED")
+
+    def test_backward_order_and_payment_status_become_visible_conflicts(self):
+        from bson import ObjectId
+
+        order_oid = ObjectId()
+        order = Order.objects.create(
+            pk=order_oid,
+            restaurant=self.restaurant,
+            status=Order.OrderStatus.READY,
+            payment_status=Order.PaymentStatus.PAID,
+            total_amount=Decimal("30.00"),
+        )
+        SyncOperation.objects.all().delete()
+
+        # Backward order status READY -> CONFIRMED
+        ev_bad_status, _ = receive_event(
+            self._env(
+                event_type="KITCHEN_STATUS_CHANGED",
+                entity_type="order",
+                entity_id=order_oid,
+                version=1,
+                op_type="UPDATE",
+                payload={
+                    "id": str(order_oid),
+                    "order_number": str(order.order_number),
+                    "restaurant_id": str(self.restaurant.pk),
+                    "status": "CONFIRMED",
+                    "payment_status": "PAID",
+                },
+            )
+        )
+        self.assertEqual(ev_bad_status.status, InboundEvent.Status.CONFLICT)
+        self.assertIn("Backward", ev_bad_status.error)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.OrderStatus.READY)
+
+        # Backward payment_status PAID -> PENDING
+        ev_bad_pay, _ = receive_event(
+            self._env(
+                event_type="ORDER_UPDATED",
+                entity_type="order",
+                entity_id=order_oid,
+                version=2,
+                op_type="UPDATE",
+                payload={
+                    "id": str(order_oid),
+                    "order_number": str(order.order_number),
+                    "restaurant_id": str(self.restaurant.pk),
+                    "status": "READY",
+                    "payment_status": "PENDING",
+                },
+            )
+        )
+        self.assertEqual(ev_bad_pay.status, InboundEvent.Status.CONFLICT)
+        self.assertIn("payment_status", ev_bad_pay.error)
+        order.refresh_from_db()
+        self.assertEqual(order.payment_status, Order.PaymentStatus.PAID)
+
+    def test_client_cannot_modify_a1_menu_or_inventory_and_stock_uses_deltas(self):
+        from bson import ObjectId
+        from core.models import Ingredient
+
+        # Client trying to edit MenuItem on SERVER -> CONFLICT
+        ev = receive_event(
+            self._env(
+                source="A2",
+                event_type="MENU_ITEM_UPDATED",
+                entity_type="menu_item",
+                entity_id=self.item.pk,
+                version=1,
+                op_type="UPDATE",
+                payload={
+                    "category_id": str(self.category.pk),
+                    "name": "Hacked Price",
+                    "price": "1.00",
+                },
+            )
+        )[0]
+        self.assertEqual(ev.status, InboundEvent.Status.CONFLICT)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.price, Decimal("30.00"))
+
+        # Client receiving initial Ingredient snapshot + subsequent metadata update + StockMovement delta
+        ing_oid = ObjectId()
+        move_oid = ObjectId()
+        with override_settings(QIOSK_DEVICE_ROLE="CLIENT", SYNC_DEVICE_ID="A2"):
+            Device.objects.get_or_create(
+                device_id="A1",
+                defaults={"name": "Server", "role": Device.Role.SERVER},
+            )
+            receive_event(
+                self._env(
+                    source="A1",
+                    event_type="INGREDIENT_SNAPSHOT",
+                    entity_type="ingredient",
+                    entity_id=ing_oid,
+                    version=1,
+                    op_type="SNAPSHOT",
+                    payload={
+                        "restaurant_id": str(self.restaurant.pk),
+                        "name": "Rice",
+                        "unit": "kg",
+                        "current_quantity": "10.000",
+                        "minimum_quantity": "2.000",
+                        "unit_cost": "50.00",
+                    },
+                )
+            )
+            self.assertEqual(Ingredient.objects.get(pk=ing_oid).current_quantity, Decimal("10.000"))
+
+            # Subsequent INVENTORY_UPDATED must NOT overwrite local stock level
+            receive_event(
+                self._env(
+                    source="A1",
+                    event_type="INVENTORY_UPDATED",
+                    entity_type="ingredient",
+                    entity_id=ing_oid,
+                    version=2,
+                    op_type="UPDATE",
+                    payload={
+                        "restaurant_id": str(self.restaurant.pk),
+                        "name": "Basmati Rice",
+                        "unit": "kg",
+                        "current_quantity": "999.000",
+                        "minimum_quantity": "3.000",
+                        "unit_cost": "60.00",
+                    },
+                )
+            )
+            ing = Ingredient.objects.get(pk=ing_oid)
+            self.assertEqual(ing.name, "Basmati Rice")
+            self.assertEqual(ing.current_quantity, Decimal("10.000"))
+
+            # Append-only StockMovement delta applies +5.000
+            ev_move, _ = receive_event(
+                self._env(
+                    source="A1",
+                    event_type="STOCK_MOVEMENT_RECORDED",
+                    entity_type="stock_movement",
+                    entity_id=move_oid,
+                    version=1,
+                    op_type="CREATE",
+                    payload={
+                        "ingredient_id": str(ing_oid),
+                        "movement_type": "RECEIPT",
+                        "quantity_delta": "5.000",
+                        "reason": "Delivery",
+                    },
+                )
+            )
+            self.assertEqual(ev_move.status, InboundEvent.Status.APPLIED)
+            self.assertEqual(Ingredient.objects.get(pk=ing_oid).current_quantity, Decimal("15.000"))
+
+    def test_register_peer_records_remote_device_without_secrets_or_network(self):
+        from django.core.management.base import CommandError
+
+        out = StringIO()
+        call_command("register_peer", stdout=out)
+        peer = Device.objects.get(device_id="A2")
+        self.assertFalse(peer.is_local)
+        self.assertEqual(peer.role, Device.Role.CLIENT)
+        self.assertEqual(peer.secret_fingerprint, "")
+        self.assertNotIn(SECRET, out.getvalue())
+
+        with self.assertRaises(CommandError):
+            call_command("register_peer", "--device-id", "A1", stdout=StringIO())
+
+        with override_settings(QIOSK_DEVICE_ROLE="CLIENT", SYNC_DEVICE_ID="A2"):
+            call_command("register_peer", stdout=StringIO())
+            peer_a1 = Device.objects.get(device_id="A1")
+            self.assertFalse(peer_a1.is_local)
+            self.assertEqual(peer_a1.role, Device.Role.SERVER)
+            self.assertEqual(peer_a1.secret_fingerprint, "")

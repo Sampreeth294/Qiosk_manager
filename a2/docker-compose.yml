@@ -1,0 +1,142 @@
+# Qiosk A2 client device.
+#   Start:  cd a2 && docker compose up -d --build
+#   Stop:   cd a2 && docker compose down   (NEVER add -v: it deletes the MongoDB volume)
+#   Logs:   cd a2 && docker compose logs -f
+#   Status: cd a2 && docker compose ps
+#
+# Every published port is bound to 127.0.0.1 and configurable via a2/.env.
+# MongoDB runs locally on this laptop as single-node replica set rs0.
+# A2 connects ONLY outbound to AZURE_SYNC_API_URL over HTTPS; it never connects to A1.
+
+name: qiosk-a2
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+# Only the "backend" service builds this image; the worker reuses it.
+x-backend: &backend
+  image: qiosk-a2-backend:latest
+  env_file: .env
+  volumes:
+    - ./media:/app/media
+    - ./backups:/backups
+  restart: unless-stopped
+  logging: *logging
+
+x-backend-env: &backend-env
+  REDIS_URL: redis://redis:6379/0
+  # Single-node replica set; directConnection skips member-hostname discovery.
+  MONGO_URI: mongodb://mongo:27017/?directConnection=true
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  mongo:
+    image: mongo:8.0
+    # Replica set "rs0" (one member): required for multi-document transactions.
+    command: ["--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.5"]
+    volumes:
+      - a2_mongodata:/data/db
+    ports:
+      # Localhost only. Never bind publicly.
+      - "127.0.0.1:${A2_MONGO_HOST_PORT:-27019}:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status() } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}) }; quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+    logging: *logging
+
+  backend:
+    <<: *backend
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "1"
+    volumes:
+      - ./media:/app/media
+      - ./backups:/backups
+      # Report the laptop's OS (Ubuntu), not the container's, for device A2.
+      - /etc/os-release:/host/os-release:ro
+    depends_on:
+      redis: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+    ports:
+      # Direct backend access (Django admin, debugging): localhost only.
+      - "127.0.0.1:${A2_BACKEND_PORT:-8191}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/live/', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  worker:
+    <<: *backend
+    command: ["python", "manage.py", "run_sync_worker"]
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "0"
+    depends_on:
+      backend: { condition: service_healthy }
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "sync_worker_health", "--max-age", "90"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+
+  frontend:
+    build: ../frontend
+    image: qiosk-a2-frontend:latest
+    volumes:
+      - ./media:/srv/media:ro
+    depends_on:
+      backend: { condition: service_healthy }
+    ports:
+      # Localhost only and configurable via A2_HTTP_PORT.
+      - "127.0.0.1:${A2_HTTP_PORT:-8190}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    logging: *logging
+
+  mongo-backup:
+    image: mongo:8.0
+    entrypoint: ["/scripts/mongo-backup.sh", "--loop"]
+    environment:
+      MONGO_URI: mongodb://mongo:27017/?directConnection=true
+      MONGO_DB_NAME: ${MONGO_DB_NAME:-qiosk_a2}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-21600}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_KEEP_MIN: ${BACKUP_KEEP_MIN:-5}
+    volumes:
+      - ./backups:/backups
+      - ../scripts:/scripts:ro
+    depends_on:
+      mongo: { condition: service_healthy }
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  a2_mongodata:

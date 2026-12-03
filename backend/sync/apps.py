@@ -7,4 +7,5 @@ class SyncConfig(AppConfig):
     verbose_name = "Azure synchronization"
 
     def ready(self):
+        from . import handlers  # noqa: F401  (registers inbound handlers)
         from . import signals  # noqa: F401  (registers capture handlers)

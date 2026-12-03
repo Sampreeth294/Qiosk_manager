@@ -31,7 +31,7 @@ from django.utils import timezone
 from django_mongodb_backend.transaction import atomic as mongo_atomic
 
 from . import conf
-from .inbound import receive_event
+from .inbound import process_pending_inbound, receive_event
 from .models import Device, SyncAttempt, SyncOperation, SyncState
 from .transport import (
     AuthFailed,
@@ -331,6 +331,7 @@ class SyncWorker:
         for env in events:
             _, outcome = receive_event(env)
             stored += outcome == "STORED"
+        process_pending_inbound()
         _update_state(inbound_cursor=cursor)
         return stored
 

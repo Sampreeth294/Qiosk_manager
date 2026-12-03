@@ -34,6 +34,7 @@ from .procurement_serializers import (
 from .restaurant_permissions import (
     accessible_restaurant_ids,
     has_restaurant_role,
+    server_only_denial,
 )
 
 
@@ -219,6 +220,9 @@ def _record_stock_change(
 
 @api_view(["GET", "POST"])
 def ingredient_list(request):
+    denied = server_only_denial("Inventory administration is only available on the main server (A1).")
+    if denied:
+        return denied
     if request.method == "GET":
         ingredients, error = _restaurant_filter(
             request,
@@ -279,6 +283,9 @@ def ingredient_list(request):
 
 @api_view(["GET", "PATCH", "DELETE"])
 def ingredient_detail(request, pk):
+    denied = server_only_denial("Inventory administration is only available on the main server (A1).")
+    if denied:
+        return denied
     ingredient = get_object_or_404(
         Ingredient.objects.select_related("restaurant", "supplier"),
         pk=pk,
@@ -318,6 +325,9 @@ def ingredient_detail(request, pk):
 
 @api_view(["GET"])
 def low_stock_ingredients(request):
+    denied = server_only_denial("Inventory administration is only available on the main server (A1).")
+    if denied:
+        return denied
     ingredients, error = _restaurant_filter(
         request,
         Ingredient.objects.select_related("restaurant", "supplier"),
@@ -333,6 +343,9 @@ def low_stock_ingredients(request):
 
 @api_view(["GET"])
 def stock_movement_list(request):
+    denied = server_only_denial("Inventory administration is only available on the main server (A1).")
+    if denied:
+        return denied
     movements, error = _restaurant_filter(
         request,
         StockMovement.objects.select_related(
@@ -359,6 +372,9 @@ def stock_movement_list(request):
 
 @api_view(["POST"])
 def receive_stock(request, pk):
+    denied = server_only_denial("Inventory administration is only available on the main server (A1).")
+    if denied:
+        return denied
     serializer = StockChangeSerializer(data=request.data)
     if not serializer.is_valid():
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -375,6 +391,9 @@ def receive_stock(request, pk):
 
 @api_view(["POST"])
 def adjust_stock(request, pk):
+    denied = server_only_denial("Inventory administration is only available on the main server (A1).")
+    if denied:
+        return denied
     serializer = StockAdjustmentSerializer(data=request.data)
     if not serializer.is_valid():
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -391,6 +410,9 @@ def adjust_stock(request, pk):
 
 @api_view(["POST"])
 def record_wastage(request, pk):
+    denied = server_only_denial("Inventory administration is only available on the main server (A1).")
+    if denied:
+        return denied
     serializer = StockChangeSerializer(data=request.data)
     if not serializer.is_valid():
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -407,6 +429,9 @@ def record_wastage(request, pk):
 
 @api_view(["GET", "POST"])
 def supplier_list(request):
+    denied = server_only_denial("Procurement administration is only available on the main server (A1).")
+    if denied:
+        return denied
     if request.method == "GET":
         suppliers, error = _restaurant_filter(
             request,
@@ -440,6 +465,9 @@ def supplier_list(request):
 
 @api_view(["PATCH", "DELETE"])
 def supplier_detail(request, pk):
+    denied = server_only_denial("Procurement administration is only available on the main server (A1).")
+    if denied:
+        return denied
     supplier = get_object_or_404(
         Supplier.objects.select_related("restaurant"),
         pk=pk,
@@ -472,6 +500,9 @@ def supplier_detail(request, pk):
 
 @api_view(["GET", "POST"])
 def purchase_order_list(request):
+    denied = server_only_denial("Procurement administration is only available on the main server (A1).")
+    if denied:
+        return denied
     if request.method == "GET":
         orders, error = _restaurant_filter(
             request,
@@ -518,6 +549,9 @@ def purchase_order_list(request):
 
 @api_view(["GET", "PATCH"])
 def purchase_order_detail(request, pk):
+    denied = server_only_denial("Procurement administration is only available on the main server (A1).")
+    if denied:
+        return denied
     order = get_object_or_404(
         PurchaseOrder.objects.select_related(
             "restaurant",
@@ -580,6 +614,9 @@ def purchase_order_detail(request, pk):
 
 @api_view(["POST"])
 def receive_purchase_order_line(request, pk):
+    denied = server_only_denial("Procurement administration is only available on the main server (A1).")
+    if denied:
+        return denied
     serializer = PurchaseReceiptSerializer(data=request.data)
     if not serializer.is_valid():
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

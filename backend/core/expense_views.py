@@ -5,7 +5,7 @@ from rest_framework.response import Response
 
 from .ids import is_object_id, to_object_id
 from .models import Expense, Restaurant, RestaurantMembership
-from .restaurant_permissions import accessible_restaurant_ids, has_restaurant_role
+from .restaurant_permissions import accessible_restaurant_ids, has_restaurant_role, server_only_denial
 from .serializers import ExpenseSerializer
 
 
@@ -17,6 +17,9 @@ MANAGER_ROLES = [
 
 @api_view(["GET", "POST"])
 def expense_list(request):
+    denied = server_only_denial("Expense administration is only available on the main server (A1).")
+    if denied:
+        return denied
     restaurant_id = (
         request.query_params.get("restaurant_id")
         if request.method == "GET"
@@ -52,6 +55,9 @@ def expense_list(request):
 
 @api_view(["DELETE"])
 def expense_detail(request, pk):
+    denied = server_only_denial("Expense administration is only available on the main server (A1).")
+    if denied:
+        return denied
     expense_queryset = Expense.objects.select_related("restaurant")
     restaurant_ids = accessible_restaurant_ids(request.user, MANAGER_ROLES)
     if restaurant_ids is not None:

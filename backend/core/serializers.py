@@ -1,4 +1,5 @@
 
+import re
 from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -95,13 +96,24 @@ class MenuItemSerializer(serializers.ModelSerializer):
 
     # Image links are site-relative ("/media/..."), so the browser loads them
     # from whatever address served the page (Docker :8090, Vite :5173, a LAN
-    # IP). Absolute links built from the request Host broke behind the proxy.
+    # IP). On A2 (CLIENT), image paths are suppressed so A2 shows a placeholder
+    # and never fetches pictures from A1.
     def get_image_url(self, obj):
+        from sync import conf
+
+        if conf.is_client_device():
+            return None
         return obj.image.url if obj.image else None
 
     def to_representation(self, instance):
+        from sync import conf
+
         data = super().to_representation(instance)
-        data["image"] = instance.image.url if instance.image else None
+        if conf.is_client_device():
+            data["image"] = None
+            data["image_url"] = None
+        else:
+            data["image"] = instance.image.url if instance.image else None
         return data
 
 
@@ -182,6 +194,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
 class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
     display_order_number = serializers.CharField(read_only=True, allow_null=True)
+    owner_device_id = serializers.CharField(source="effective_owner_device_id", read_only=True)
 
     restaurant_name = serializers.CharField(
         source="restaurant.name",
@@ -194,6 +207,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "id",
             "order_number",
             "display_order_number",
+            "owner_device_id",
             "restaurant",
             "restaurant_name",
             "order_type",
@@ -295,6 +309,8 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         return order
 
     def _create_order(self, validated_data):
+        from sync import conf
+
         items_data = validated_data.pop("items")
         restaurant = Restaurant.objects.get(pk=validated_data["restaurant"].pk)
         # Concurrent orders for one restaurant take turns, so two orders can
@@ -311,35 +327,43 @@ class OrderCreateSerializer(serializers.ModelSerializer):
             ) from exc
 
         order_date = timezone.now().astimezone(order_timezone).date()
-        previous_number = (
+        existing_numbers = list(
             Order.objects.filter(
                 restaurant=restaurant,
                 display_order_date=order_date,
                 display_order_number__isnull=False,
-            )
-            .order_by("-id")
-            .values_list("display_order_number", flat=True)
-            .first()
+            ).values_list("display_order_number", flat=True)
         )
-        if previous_number is None:
-            sequence = 1
+        device_id = conf.device_id()
+        if conf.is_client_device():
+            pattern = re.compile(rf"^{re.escape(device_id)}-(\d+)$")
+            sequences = [
+                int(match.group(1))
+                for number in existing_numbers
+                if (match := pattern.match(number))
+            ]
+            sequence = max(sequences, default=0) + 1
+            display_order_number = f"{device_id}-{sequence:02d}"
         else:
-            previous_sequence = (
-                (ord(previous_number[0]) - ord("A")) * 99
-                + int(previous_number[2:])
+            pattern = re.compile(r"^([A-Z])-(\d+)$")
+            sequences = [
+                (ord(match.group(1)) - ord("A")) * 99 + int(match.group(2))
+                for number in existing_numbers
+                if (match := pattern.match(number))
+            ]
+            sequence = max(sequences, default=0) + 1
+            if sequence > 26 * 99:
+                raise serializers.ValidationError(
+                    {"restaurant": "This restaurant has reached its daily order-number limit."}
+                )
+            display_order_number = (
+                f"{chr(ord('A') + (sequence - 1) // 99)}-{(sequence - 1) % 99 + 1:02d}"
             )
-            sequence = previous_sequence + 1
-        if sequence > 26 * 99:
-            raise serializers.ValidationError(
-                {"restaurant": "This restaurant has reached its daily order-number limit."}
-            )
-        display_order_number = (
-            f"{chr(ord('A') + (sequence - 1) // 99)}-{(sequence - 1) % 99 + 1:02d}"
-        )
         validated_data["restaurant"] = restaurant
 
         order = Order.objects.create(
             **validated_data,
+            owner_device_id=device_id,
             display_order_number=display_order_number,
             display_order_date=order_date,
             total_amount=Decimal("0.00"),

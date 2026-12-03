@@ -667,11 +667,16 @@ class Order(models.Model):
         editable=False,
     )
     display_order_number = models.CharField(
-        max_length=4,
+        max_length=16,
         blank=True,
         null=True,
     )
     display_order_date = models.DateField(blank=True, null=True)
+    owner_device_id = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+    )
 
     # Restaurant receiving the order
     restaurant = models.ForeignKey(
@@ -723,6 +728,10 @@ class Order(models.Model):
                 name="unique_daily_display_order_number",
             ),
         ]
+
+    @property
+    def effective_owner_device_id(self):
+        return self.owner_device_id or "A1"
 
     def __str__(self):
         return f"Order {self.order_number}"

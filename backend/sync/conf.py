@@ -4,6 +4,10 @@ import os
 from django.conf import settings
 
 
+_UNSET = object()
+VALID_DEVICE_ROLES = {"SERVER", "CLIENT"}
+
+
 def _get(name, default=None):
     return getattr(settings, name, os.getenv(name, default))
 
@@ -16,8 +20,35 @@ def _bool(name, default):
     return str(_get(name, default)).lower() in {"1", "true", "yes", "on"}
 
 
+def device_role():
+    role = str(_get("QIOSK_DEVICE_ROLE", "SERVER") or "SERVER").strip().upper()
+    if role not in VALID_DEVICE_ROLES:
+        raise ValueError(f"Invalid QIOSK_DEVICE_ROLE: {role!r}")
+    return role
+
+
+def is_client_device():
+    return device_role() == "CLIENT"
+
+
 def device_id():
-    return _get("SYNC_DEVICE_ID", "A1")
+    explicit = getattr(settings, "SYNC_DEVICE_ID", _UNSET)
+    if explicit is not _UNSET and explicit:
+        return explicit
+    env_val = os.getenv("SYNC_DEVICE_ID")
+    if env_val:
+        return env_val
+    return "A2" if is_client_device() else "A1"
+
+
+def device_name():
+    explicit = getattr(settings, "SYNC_DEVICE_NAME", _UNSET)
+    if explicit is not _UNSET and explicit:
+        return explicit
+    env_val = os.getenv("SYNC_DEVICE_NAME")
+    if env_val:
+        return env_val
+    return "Qiosk Client Device" if is_client_device() else "Qiosk Main Server"
 
 
 def device_secret():
@@ -72,8 +103,15 @@ def internet_probe():
 
 
 def inbound_enabled():
-    return _bool("SYNC_INBOUND_ENABLED", False)
+    explicit = getattr(settings, "SYNC_INBOUND_ENABLED", _UNSET)
+    if explicit is not _UNSET:
+        return str(explicit).lower() in {"1", "true", "yes", "on"}
+    env_val = os.getenv("SYNC_INBOUND_ENABLED")
+    if env_val is not None and env_val.strip() != "":
+        return env_val.strip().lower() in {"1", "true", "yes", "on"}
+    return is_client_device()
 
 
 def app_version():
-    return _get("QIOSK_APP_VERSION", "1.0.0-a1")
+    default = "1.0.0-a2" if is_client_device() else "1.0.0-a1"
+    return _get("QIOSK_APP_VERSION", default) or default

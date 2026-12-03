@@ -45,7 +45,7 @@ function mapAdminOptions(options: AdminVotingOption[]): CandidateDish[] {
     category: option.category,
     description: option.description,
     price: Number(option.price),
-    imageUrl: option.image_url || "/images/canteen_blurred.jpg",
+    imageUrl: option.image_url || "/images/menu-placeholder.svg",
     likes: option.likes,
     dislikes: option.dislikes,
     approvedForTomorrow: option.eligible,

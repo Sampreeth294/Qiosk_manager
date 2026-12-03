@@ -232,6 +232,18 @@ function RequireAuthentication({ children }: { children: React.ReactNode }) {
   return children;
 }
 
+const CLIENT_ALLOWED_PAGES = new Set([
+  "Dashboard",
+  "Orders",
+  "Kitchen Display",
+  "Live Display",
+  "Customer Ordering",
+  "POS",
+  "Ratings",
+  "Server Monitor",
+  "Change Password",
+]);
+
 const pageDescriptions: Record<string, string> = {
   Dashboard: "Here's what's happening at your restaurant today.",
   Orders: "View and manage customer orders.",
@@ -247,13 +259,28 @@ const pageDescriptions: Record<string, string> = {
   Ratings: "Review customer ratings and feedback.",
   Reports: "Review restaurant performance reports.",
   Settings: "Manage your application preferences.",
-  "Server Monitor": "A1 main server health, Azure connectivity and synchronization status.",
+  "Server Monitor": "Local device health, Azure connectivity and synchronization status.",
 };
 
 function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const [deviceRole, setDeviceRole] = useState<"SERVER" | "CLIENT">(
+    user?.device_role ?? "SERVER",
+  );
+  useEffect(() => {
+    let active = true;
+    void apiRequest<{ device_role: "SERVER" | "CLIENT" }>("/device/role/")
+      .then((info) => {
+        if (active && info?.device_role) setDeviceRole(info.device_role);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  const isClientDevice = deviceRole === "CLIENT";
   const [logoutError, setLogoutError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
   const currentPath = location.pathname.replace(/\/+$/, "") || "/";
@@ -261,6 +288,11 @@ function AdminLayout() {
     (item) => item.path === currentPath,
   );
   const activePage = currentNavigation?.name ?? "Not Found";
+  const displayPageTitle =
+    activePage === "Server Monitor" && isClientDevice ? "Client Monitor" : activePage;
+  const visibleNavigation = isClientDevice
+    ? navigation.filter((item) => CLIENT_ALLOWED_PAGES.has(item.name))
+    : navigation;
 
   function navigateToPage(page: string) {
     const destination = navigation.find((item) => item.name === page);
@@ -286,6 +318,24 @@ function AdminLayout() {
   }
 
   function renderPage() {
+    if (isClientDevice && activePage !== "Not Found" && !CLIENT_ALLOWED_PAGES.has(activePage)) {
+      return (
+        <section className="rounded-2xl border border-amber-200 bg-white p-8 shadow-sm">
+          <h3 className="text-xl font-bold text-slate-900">
+            Managed on Main Server (A1)
+          </h3>
+          <p className="mt-2 text-sm text-slate-600">
+            Administration, menu editing, procurement, and inventory controls are disabled on the A2 client device.
+          </p>
+          <Link
+            to="/admin/orders"
+            className="mt-5 inline-block text-sm font-semibold text-amber-700 hover:underline"
+          >
+            Go to Orders
+          </Link>
+        </section>
+      );
+    }
     switch (activePage) {
       case "Dashboard":
         return <Dashboard onNavigate={navigateToPage} />;
@@ -371,17 +421,22 @@ function AdminLayout() {
         </div>
 
         <nav className="flex-1 space-y-7 overflow-y-auto px-4 py-6">
-          {["OVERVIEW", "MANAGEMENT", "FINANCE", "MARKETING", "SYSTEM"].map((group) => (
+          {["OVERVIEW", "MANAGEMENT", "FINANCE", "MARKETING", "SYSTEM"].map((group) => {
+            const groupItems = visibleNavigation.filter((item) => item.group === group);
+            if (groupItems.length === 0) return null;
+            return (
             <div key={group}>
               <p className="mb-3 px-3 text-[10px] font-extrabold tracking-[0.18em] text-slate-500 uppercase">
                 {group}
               </p>
 
               <div className="space-y-1">
-                {navigation
-                  .filter((item) => item.group === group)
-                  .map((item) => {
+                {groupItems.map((item) => {
                     const isActive = currentPath === item.path;
+                    const label =
+                      item.name === "Server Monitor" && isClientDevice
+                        ? "Client Monitor"
+                        : item.name;
 
                     return (
                       <button
@@ -397,7 +452,7 @@ function AdminLayout() {
                           {item.symbol}
                         </span>
 
-                        <span>{item.name}</span>
+                        <span>{label}</span>
 
                         {isActive && (
                           <span className="ml-auto h-2 w-2 rounded-full bg-white" />
@@ -407,7 +462,8 @@ function AdminLayout() {
                   })}
               </div>
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         <div className="border-t border-slate-200 p-4 bg-slate-50/60">
@@ -451,11 +507,11 @@ function AdminLayout() {
               <div className="flex items-center gap-2 text-xs font-black text-amber-700">
                 <span>RV College of Engineering Canteen</span>
                 <span className="text-slate-400">/</span>
-                <span className="text-slate-600">{activePage}</span>
+                <span className="text-slate-600">{displayPageTitle}</span>
               </div>
 
               <h2 className="mt-1 text-2xl font-black tracking-tight text-slate-950">
-                {activePage}
+                {displayPageTitle}
               </h2>
 
               <p className="mt-1 text-xs text-slate-600 font-bold">
