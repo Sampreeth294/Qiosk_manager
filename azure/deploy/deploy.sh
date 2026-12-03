@@ -178,8 +178,18 @@ else
 fi
 
 step "Container Apps environment $ENVIRONMENT"
+ENV_MODE="$(az containerapp env show -g "$RG" -n "$ENVIRONMENT" --query properties.environmentMode -o tsv 2>/dev/null || true)"
+if [[ "$ENV_MODE" == "Express" ]]; then
+  # Express environments cannot use Key Vault secret references.
+  echo "Environment $ENVIRONMENT is in Express mode, which cannot read Key Vault secrets." >&2
+  echo "Delete it (only if it has no apps), then re-run:  az containerapp env delete -g $RG -n $ENVIRONMENT --yes" >&2
+  exit 1
+fi
 if ! exists az containerapp env show -g "$RG" -n "$ENVIRONMENT"; then
-  az containerapp env create -g "$RG" -n "$ENVIRONMENT" -l "$LOCATION" --only-show-errors -o none
+  # WorkloadProfiles mode with the built-in Consumption profile: pay per use,
+  # inside the monthly free grant. (Newer CLIs default to Express mode.)
+  az containerapp env create -g "$RG" -n "$ENVIRONMENT" -l "$LOCATION" \
+    --environment-mode WorkloadProfiles --only-show-errors -o none
 fi
 
 KV_URI="https://$KV.vault.azure.net/secrets"
