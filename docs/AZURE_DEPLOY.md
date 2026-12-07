@@ -88,6 +88,31 @@ sends one after the operation is stored in Cosmos DB.
 
 Resource names are saved in `azure/deploy/names.env`.
 
+## 6. Menu images
+
+Menu pictures travel A1 → Azure → A2 like everything else:
+
+1. An event that names an image also carries its SHA-256 (`image_sha256`).
+2. Before sending such an event, A1 uploads the bytes:
+   `PUT /v1/devices/A1/media/<sha256>`.
+3. The Sync API checks the bytes against the key, accepts only JPEG, PNG,
+   GIF or WebP up to 5 MB, and stores them in a **private** Blob container
+   (`menu-media`). The storage account has no public access and no account
+   keys; the app signs in with its managed identity, which has
+   *Storage Blob Data Contributor* on that one container.
+4. A2 applies the menu event, then downloads the image with
+   `GET /v1/devices/A2/media/<sha256>`, checks the SHA-256 and saves it in
+   its own `media/` folder. From then on A2 shows it even when offline.
+   Until it arrives, A2 shows a placeholder.
+
+To send pictures for menu items that already exist (once, on A1):
+
+```bash
+sudo docker compose exec backend python manage.py sync_snapshot --only menu_item
+```
+
+Cost: a few MB in Standard LRS storage, well under ₹1 a month.
+
 ## Security notes
 
 - **Devices:** every `/v1` request is HMAC-signed by the device, with a 5-minute

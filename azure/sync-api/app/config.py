@@ -8,6 +8,14 @@ secret is stored in code, in the image, or in the deployment files.
   MONGO_DB_NAME        default "qiosk_cloud"
   SYNC_DEVICES         comma-separated device ids allowed to sync, e.g. "A1,A2"
   DEVICE_SECRET_<ID>   HMAC secret per device, e.g. DEVICE_SECRET_A1  (Key Vault)
+
+Menu images (optional; see app/media.py):
+  MEDIA_BACKEND           "blob" (Azure Blob Storage), "local" (a directory) or empty
+  MEDIA_BLOB_ACCOUNT_URL  e.g. https://<account>.blob.core.windows.net  (blob)
+  MEDIA_CONTAINER         default "menu-media"                         (blob)
+  AZURE_CLIENT_ID         client id of the user-assigned identity       (blob)
+  MEDIA_LOCAL_DIR         directory for images                          (local)
+  MAX_MEDIA_BYTES         largest image accepted, default 5 MB
 """
 import os
 from dataclasses import dataclass, field
@@ -34,6 +42,12 @@ class Settings:
     # its sequence number gives up (well inside gap_wait_seconds).
     write_deadline_seconds: int = 20
     mongo_timeout_ms: int = 10_000
+    media_backend: str = ""
+    media_blob_account_url: str = ""
+    media_container: str = "menu-media"
+    azure_client_id: str = ""
+    media_local_dir: str = ""
+    max_media_bytes: int = 5_000_000
 
     @classmethod
     def from_env(cls):
@@ -49,6 +63,13 @@ class Settings:
         mongo_uri = os.getenv("MONGO_URI", "")
         if not mongo_uri:
             raise ValueError("MONGO_URI is not set")
+        media_backend = os.getenv("MEDIA_BACKEND", "").strip().lower()
+        if media_backend not in ("", "blob", "local"):
+            raise ValueError("MEDIA_BACKEND must be 'blob', 'local' or empty")
+        if media_backend == "blob" and not os.getenv("MEDIA_BLOB_ACCOUNT_URL", "").startswith("https://"):
+            raise ValueError("MEDIA_BLOB_ACCOUNT_URL must be an https:// URL when MEDIA_BACKEND=blob")
+        if media_backend == "local" and not os.getenv("MEDIA_LOCAL_DIR", ""):
+            raise ValueError("MEDIA_LOCAL_DIR is required when MEDIA_BACKEND=local")
         return cls(
             mongo_uri=mongo_uri,
             mongo_db_name=os.getenv("MONGO_DB_NAME", "qiosk_cloud"),
@@ -59,4 +80,10 @@ class Settings:
             gap_wait_seconds=_int("GAP_WAIT_SECONDS", 120),
             write_deadline_seconds=_int("WRITE_DEADLINE_SECONDS", 20),
             mongo_timeout_ms=_int("MONGO_TIMEOUT_MS", 10_000),
+            media_backend=media_backend,
+            media_blob_account_url=os.getenv("MEDIA_BLOB_ACCOUNT_URL", ""),
+            media_container=os.getenv("MEDIA_CONTAINER", "menu-media"),
+            azure_client_id=os.getenv("AZURE_CLIENT_ID", ""),
+            media_local_dir=os.getenv("MEDIA_LOCAL_DIR", ""),
+            max_media_bytes=_int("MAX_MEDIA_BYTES", 5_000_000),
         )

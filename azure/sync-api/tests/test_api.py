@@ -22,6 +22,7 @@ from starlette.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from app.media import BlobMediaStore, LocalMediaStore
 from app.shared.signing import sign_request, verify_response
 from app.store import Store
 
@@ -332,6 +333,159 @@ class ConfigTests(unittest.TestCase):
             self.assertRaises(ValueError, Settings.from_env)
         with mock.patch.dict(os.environ, {k: v for k, v in env.items() if k != "MONGO_URI"}, clear=True):
             self.assertRaises(ValueError, Settings.from_env)
+
+
+# A real (tiny) PNG and JPEG header are enough: the API sniffs magic bytes.
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+JPEG = b"\xff\xd8\xff\xe0" + b"jpeg-bytes" * 10
+
+
+def sha(data):
+    import hashlib
+    return hashlib.sha256(data).hexdigest()
+
+
+class MediaTests(SyncApiTestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.media = LocalMediaStore(self.tmp.name)
+        super().setUp()
+        # Rebuild the app with a media store (setUp built one without).
+        self.client.__exit__(None, None, None)
+        self.app = create_app(self.settings, self.store, media=self.media)
+        self.client = TestClient(self.app)
+        self.client.__enter__()
+
+    def tearDown(self):
+        super().tearDown()
+        self.tmp.cleanup()
+
+    def put(self, data, key=None, device="A1", path_device=None):
+        key = key or sha(data)
+        return self.call("PUT", f"/v1/devices/{path_device or device}/media/{key}", device=device, raw=data)
+
+    def test_upload_then_other_device_downloads_identical_signed_bytes(self):
+        resp = self.put(PNG)
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json()["status"], "STORED")
+        self.assert_signed(resp)
+        got = self.call("GET", f"/v1/devices/A2/media/{sha(PNG)}", device="A2")
+        self.assertEqual(got.status_code, 200)
+        self.assertEqual(got.content, PNG)
+        self.assertEqual(got.headers["content-type"], "image/png")
+        self.assert_signed(got)
+
+    def test_reupload_is_idempotent_and_never_overwrites(self):
+        self.assertEqual(self.put(JPEG).json()["status"], "STORED")
+        self.assertEqual(self.put(JPEG).json()["status"], "EXISTS")
+        self.assertEqual(self.media.get(sha(JPEG))[0], JPEG)
+
+    def test_body_must_match_its_key(self):
+        resp = self.put(PNG, key=sha(JPEG))
+        self.assertEqual(resp.status_code, 400)
+        self.assertIsNone(self.media.get(sha(JPEG)))
+
+    def test_non_images_and_bad_keys_are_rejected(self):
+        script = b"<script>alert(1)</script>"
+        self.assertEqual(self.put(script).status_code, 415)
+        self.assertEqual(self.put(PNG, key="../../etc/passwd").status_code, 404)
+        self.assertEqual(self.put(PNG, key=sha(PNG).upper()).status_code, 400)
+
+    def test_unsigned_or_foreign_path_requests_are_refused(self):
+        self.assertEqual(self.client.get(f"/v1/devices/A1/media/{sha(PNG)}").status_code, 401)
+        self.assertEqual(self.put(PNG, device="A2", path_device="A1").status_code, 403)
+
+    def test_missing_image_is_a_signed_404(self):
+        resp = self.call("GET", f"/v1/devices/A1/media/{sha(PNG)}")
+        self.assertEqual(resp.status_code, 404)
+        self.assert_signed(resp)
+
+    def test_size_limit_applies_to_images(self):
+        big = PNG + b"\x00" * (self.settings.max_media_bytes + 1)
+        self.assertEqual(self.put(big).status_code, 413)
+
+    def test_media_not_configured_is_503(self):
+        self.client.__exit__(None, None, None)
+        self.client = TestClient(create_app(self.settings, self.store))
+        self.client.__enter__()
+        self.assertEqual(self.put(PNG).status_code, 503)
+
+
+class BlobMediaStoreTests(unittest.TestCase):
+    """BlobMediaStore against a fake Blob service + managed-identity endpoint."""
+
+    def setUp(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        blobs, calls = {}, []
+        self.blobs, self.calls = blobs, calls
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def _reply(self, status, body=b"", ctype="application/octet-stream"):
+                self.send_response(status)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                calls.append(("GET", self.path, dict(self.headers)))
+                if self.path.startswith("/identity"):
+                    if self.headers.get("X-IDENTITY-HEADER") != "id-secret":
+                        return self._reply(401)
+                    token = json.dumps({"access_token": "tok", "expires_on": "9999999999"}).encode()
+                    return self._reply(200, token, "application/json")
+                if self.headers.get("Authorization") != "Bearer tok":
+                    return self._reply(403)
+                if self.path not in blobs:
+                    return self._reply(404)
+                data, ctype = blobs[self.path]
+                return self._reply(200, data, ctype)
+
+            def do_PUT(self):
+                calls.append(("PUT", self.path, dict(self.headers)))
+                if self.headers.get("Authorization") != "Bearer tok":
+                    return self._reply(403)
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                if self.headers.get("If-None-Match") == "*" and self.path in blobs:
+                    return self._reply(409)
+                blobs[self.path] = (body, self.headers["Content-Type"])
+                return self._reply(201)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self.env = mock.patch.dict(os.environ, {"IDENTITY_ENDPOINT": f"{base}/identity",
+                                                "IDENTITY_HEADER": "id-secret"})
+        self.env.start()
+        self.store = BlobMediaStore(base, "menu-media", client_id="client-123")
+
+    def tearDown(self):
+        self.env.stop()
+        self.server.shutdown()
+        self.server.server_close()
+
+    def test_put_get_and_no_overwrite_with_managed_identity_token(self):
+        key = sha(PNG)
+        self.assertTrue(self.store.put_if_absent(key, PNG, "image/png"))
+        self.assertFalse(self.store.put_if_absent(key, PNG, "image/png"))
+        self.assertEqual(self.store.get(key), (PNG, "image/png"))
+        self.assertIsNone(self.store.get(sha(JPEG)))
+        identity_calls = [c for c in self.calls if c[1].startswith("/identity")]
+        self.assertEqual(len(identity_calls), 1, "token must be cached")
+        self.assertIn("client_id=client-123", identity_calls[0][1])
+        self.assertIn("resource=https%3A%2F%2Fstorage.azure.com%2F", identity_calls[0][1])
+        put = next(c for c in self.calls if c[0] == "PUT")
+        headers = {k.lower(): v for k, v in put[2].items()}  # HTTP headers are case-insensitive
+        self.assertEqual(put[1], f"/menu-media/{key}")
+        self.assertEqual(headers["x-ms-blob-type"], "BlockBlob")
+        self.assertEqual(headers["if-none-match"], "*")
+        self.assertIn("x-ms-version", headers)
+        self.assertIn("x-ms-date", headers)
 
 
 if __name__ == "__main__":

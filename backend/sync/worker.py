@@ -31,6 +31,7 @@ from django.utils import timezone
 from django_mongodb_backend.transaction import atomic as mongo_atomic
 
 from . import conf
+from . import media
 from .inbound import process_pending_inbound, receive_event
 from .models import Device, SyncAttempt, SyncOperation, SyncState
 from .transport import (
@@ -281,6 +282,10 @@ class SyncWorker:
         _update_state(worker_activity="SYNCING")
         stats["sent"] = len(ops)
         try:
+            # Images go first, so a receiver never sees an event naming a
+            # picture that Azure does not have yet. A failed image upload is
+            # retried later and does not hold back the event itself.
+            media.upload_for_operations(self.transport, ops)
             acks = self.transport.send_operations([op.to_envelope() for op in ops])
         except Unavailable as exc:
             self.release(ops, str(exc))
@@ -370,7 +375,20 @@ class SyncWorker:
             if not stats["sent"] or stats["synced"] < stats["sent"]:
                 break
         self.pull_once()
+        self.sync_media()
         return total
+
+    def sync_media(self):
+        """Retry image uploads and fetch images named by inbound events."""
+        if not self.azure_connected:
+            return
+        try:
+            media.retry_uploads(self.transport)
+            media.download_pending(self.transport)
+        except AuthFailed as exc:
+            self._mark_disconnected(SyncState.AzureStatus.AUTH_FAILED, exc)
+        except Unavailable as exc:
+            self._mark_disconnected(SyncState.AzureStatus.DISCONNECTED, exc)
 
     def run_forever(self, stop_event: threading.Event):
         _update_state(worker_id=self.worker_id, worker_started_at=timezone.now(), worker_activity="STARTING")

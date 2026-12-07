@@ -26,7 +26,7 @@ Qiosk uses a strict hub-and-spoke topology across two Ubuntu laptops and Microso
 - **Same codebase, client role:** Setting `QIOSK_DEVICE_ROLE=CLIENT` configures the backend and UI for A2:
   - **Outbound:** Customer orders placed on A2 (`A2-01`, `A2-02`, ... per restaurant and day), kitchen/order status updates, customer food ratings, and menu votes are written atomically with a `SyncOperation` row (`PENDING`) inside a local MongoDB transaction and pushed to Azure by `worker`. An operation is marked `SYNCED` only after an HMAC-verified `ACCEPTED` or `DUPLICATE` acknowledgement bound to the request nonce.
   - **Inbound:** A2's worker pulls events from Azure (`GET /v1/devices/A2/events?after=<cursor>`), validates and de-duplicates them into `InboundEvent`, applies A1's restaurants, settings, menu categories, menu items, and order updates using the **exact same MongoDB ObjectIds**, and broadcasts order updates over A2's own local Redis/Channels WebSocket.
-  - **Images:** Menu item payloads carry only relative paths; A2 renders a static local placeholder (`/images/menu-placeholder.svg`) and never fetches media from A1.
+  - **Images:** Menu item payloads carry the image path and its SHA-256. A2 downloads the picture from the Azure Sync API (never from A1), verifies the hash and stores it in `a2/media/`. Until a picture has arrived, A2 shows `/images/menu-placeholder.svg`. See `docs/AZURE_DEPLOY.md` §6.
   - **Allowed vs. blocked on A2:** Customer ordering, menu viewing, POS/order/kitchen status updates, food ratings, customer voting, and `Client Monitor` are enabled. Restaurant creation/editing, settings editing, menu editing, procurement, suppliers, purchase orders, inventory administration, and expenses return `403 Forbidden`.
 
 ---
@@ -37,7 +37,7 @@ Copy `a2/.env.example` to `a2/.env`. Key variables:
 
 | Variable | Default (`a2/.env.example`) | Purpose |
 |---|---|---|
-| `QIOSK_DEVICE_ROLE` | `CLIENT` | Enables client mode (`A2` defaults, `403` on admin/menu/procurement/inventory endpoints, placeholder images, `Client Monitor` UI). |
+| `QIOSK_DEVICE_ROLE` | `CLIENT` | Enables client mode (`A2` defaults, `403` on admin/menu/procurement/inventory endpoints, placeholder images until a picture arrives through Azure, `Client Monitor` UI). |
 | `SYNC_DEVICE_ID` | `A2` | Device identifier used for signing, outbox rows, and `A2-01` order numbering. |
 | `SYNC_DEVICE_NAME` | `"Qiosk Client Device"` | Human-readable label shown in `Device` and `Client Monitor`. |
 | `SYNC_INBOUND_ENABLED` | `true` | Enables inbound event pull from the Sync API (explicit `.env` value always overrides role defaults). |

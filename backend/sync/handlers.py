@@ -32,6 +32,7 @@ from core.models import (
 )
 
 from .inbound import InboundConflict, InboundRejected, register_handler
+from .media import queue_download
 from .models import Device
 from .signals import TRACKED, explicit_capture
 
@@ -230,6 +231,9 @@ def _handle_menu_item(event):
             "is_active": bool(p.get("is_active", True)),
         },
     )
+    if p.get("image") and p.get("image_sha256"):
+        # The picture itself comes from Azure too; the worker fetches it.
+        queue_download(p["image"], p["image_sha256"])
 
 
 def _handle_supplier(event):

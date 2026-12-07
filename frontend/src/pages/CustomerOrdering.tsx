@@ -81,8 +81,10 @@ const formatPrice = (price: number) =>
 const PLACEHOLDER_IMAGE = "/images/menu-placeholder.svg";
 
 function resolveItemImage(name: string, apiUrl: string | null, isClientDevice = false): string {
-  if (isClientDevice) return PLACEHOLDER_IMAGE;
+  // A2 only shows pictures that reached it through Azure (served by its own
+  // backend); anything else is a placeholder.
   if (apiUrl) return apiUrl;
+  if (isClientDevice) return PLACEHOLDER_IMAGE;
   const n = name.toLowerCase();
   if (n.includes("masala dosa") || n.includes("dosa")) return "/images/masala_dosa.jpg";
   if (n.includes("idli") || n.includes("idly")) return "/images/idli.jpg";

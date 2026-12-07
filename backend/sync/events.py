@@ -53,12 +53,23 @@ def _jsonable(value):
 
 
 def model_payload(instance, extra=None):
-    """Concrete field values (FKs as ids) with sensitive fields removed."""
+    """Concrete field values (FKs as ids) with sensitive fields removed.
+
+    A stored file is sent as its name plus "<field>_sha256", so a receiving
+    device can fetch the exact bytes from Azure (see sync/media.py).
+    """
+    from .media import file_sha256
+
     data = {}
     for field in instance._meta.concrete_fields:
         if field.name in SENSITIVE_FIELDS:
             continue
-        data[field.attname] = _jsonable(field.value_from_object(instance))
+        value = field.value_from_object(instance)
+        data[field.attname] = _jsonable(value)
+        if isinstance(value, FieldFile) and value.name:
+            digest = file_sha256(value.name)
+            if digest:
+                data[f"{field.attname}_sha256"] = digest
     if extra:
         data.update(_jsonable(extra))
     return data

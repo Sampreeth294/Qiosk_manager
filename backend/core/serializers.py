@@ -96,24 +96,25 @@ class MenuItemSerializer(serializers.ModelSerializer):
 
     # Image links are site-relative ("/media/..."), so the browser loads them
     # from whatever address served the page (Docker :8090, Vite :5173, a LAN
-    # IP). On A2 (CLIENT), image paths are suppressed so A2 shows a placeholder
-    # and never fetches pictures from A1.
-    def get_image_url(self, obj):
+    # IP), i.e. always from this device's own server. On A2 (CLIENT) the
+    # files arrive through Azure (sync/media.py); until a picture has been
+    # downloaded no link is given and the page shows a placeholder.
+    @staticmethod
+    def _local_image_url(obj):
         from sync import conf
 
-        if conf.is_client_device():
+        if not obj.image:
             return None
-        return obj.image.url if obj.image else None
+        if conf.is_client_device() and not obj.image.storage.exists(obj.image.name):
+            return None
+        return obj.image.url
+
+    def get_image_url(self, obj):
+        return self._local_image_url(obj)
 
     def to_representation(self, instance):
-        from sync import conf
-
         data = super().to_representation(instance)
-        if conf.is_client_device():
-            data["image"] = None
-            data["image_url"] = None
-        else:
-            data["image"] = instance.image.url if instance.image else None
+        data["image"] = self._local_image_url(instance)
         return data
 
 

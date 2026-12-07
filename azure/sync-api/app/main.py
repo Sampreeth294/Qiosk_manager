@@ -7,6 +7,8 @@ Devices connect OUT to this service over HTTPS; it never connects to them.
   GET  /v1/health                              signed; also checks the database
   POST /v1/devices/{deviceId}/operations       store a batch, reply with signed acks
   GET  /v1/devices/{deviceId}/events?after=N   events from other devices after cursor N
+  PUT  /v1/devices/{deviceId}/media/{sha256}   store a menu image (content-addressed)
+  GET  /v1/devices/{deviceId}/media/{sha256}   read a menu image (signed binary response)
 
 Every /v1 request must carry a valid HMAC device signature with a fresh,
 single-use nonce (app/shared/signing.py). Every /v1 response is signed and
@@ -14,6 +16,7 @@ bound to the request nonce, so a device can trust an acknowledgement.
 An ACCEPTED/DUPLICATE ack is only sent after the operation is durably stored.
 """
 import contextlib
+import hashlib
 import json
 import logging
 
@@ -25,6 +28,7 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from .config import Settings
+from .media import SHA256_RE, MediaUnavailable, media_store_from_settings, sniff_image_type
 from .shared.envelope import validate_envelope
 from .shared.signing import sign_response, verify_request
 from .store import Store, StoreUnavailable
@@ -48,9 +52,10 @@ class TooLarge(Exception):
     pass
 
 
-def create_app(settings=None, store=None):
+def create_app(settings=None, store=None, media=None):
     settings = settings or Settings.from_env()
     store = store or Store(settings)
+    media = media if media is not None else media_store_from_settings(settings)
 
     @contextlib.asynccontextmanager
     async def lifespan(app):
@@ -58,15 +63,15 @@ def create_app(settings=None, store=None):
         logger.info("Sync API ready for devices: %s", ", ".join(sorted(settings.device_secrets)))
         yield
 
-    async def authenticate(request: Request):
+    async def authenticate(request: Request, max_bytes):
         """Return (device_id, secret, nonce, body) or raise Unauthorized."""
         length = request.headers.get("content-length", "")
-        if length and (not length.isdigit() or int(length) > settings.max_body_bytes):
+        if length and (not length.isdigit() or int(length) > max_bytes):
             raise TooLarge()
         body = b""
         async for chunk in request.stream():
             body += chunk
-            if len(body) > settings.max_body_bytes:
+            if len(body) > max_bytes:
                 raise TooLarge()
         device = request.headers.get("x-qiosk-device", "")
         secret = settings.device_secrets.get(device)
@@ -86,35 +91,45 @@ def create_app(settings=None, store=None):
             raise Unauthorized("nonce replayed")
         return device, secret, nonce, body
 
-    def signed(status, payload, secret, nonce):
-        body = _json_bytes(payload)
+    def signed(status, payload, secret, nonce, media_type="application/json"):
+        body = payload if isinstance(payload, bytes) else _json_bytes(payload)
         return Response(
             body,
             status_code=status,
-            media_type="application/json",
+            media_type=media_type,
             headers={"X-Qiosk-Signature": sign_response(secret, status, nonce, body)},
         )
 
-    def endpoint(handler):
-        """Authenticate, run the handler in a thread, sign the response."""
+    def endpoint(handler, max_bytes=None):
+        """Authenticate, run the handler in a thread, sign the response.
+
+        A handler returns (status, json_payload) or, for binary responses,
+        (status, bytes, media_type). Either way the body is signed.
+        """
+        limit = max_bytes or settings.max_body_bytes
+
         async def wrapper(request: Request):
             try:
-                device, secret, nonce, body = await authenticate(request)
+                device, secret, nonce, body = await authenticate(request, limit)
             except TooLarge:
-                return _plain(413, {"detail": f"body larger than {settings.max_body_bytes} bytes"})
+                return _plain(413, {"detail": f"body larger than {limit} bytes"})
             except Unauthorized as exc:
                 logger.warning("Rejected request %s %s: %s", request.method, request.url.path, exc)
                 return _plain(401, {"detail": "device authentication failed"})
             except (PyMongoError, ValueError):
                 logger.exception("Authentication could not be completed")
                 return _plain(503, {"detail": "temporarily unavailable"})
+            media_type = "application/json"
             try:
-                status, payload = await run_in_threadpool(handler, request, device, body)
-            except (PyMongoError, StoreUnavailable):
+                result = await run_in_threadpool(handler, request, device, body)
+                status, payload = result[0], result[1]
+                if len(result) == 3:
+                    media_type = result[2]
+            except (PyMongoError, StoreUnavailable, MediaUnavailable):
                 # Nothing was acknowledged, so the device simply retries.
-                logger.exception("Database error handling %s %s", request.method, request.url.path)
+                logger.exception("Storage error handling %s %s", request.method, request.url.path)
                 status, payload = 503, {"detail": "storage temporarily unavailable"}
-            return signed(status, payload, secret, nonce)
+            return signed(status, payload, secret, nonce, media_type)
         return wrapper
 
     def health(request, device, body):
@@ -173,6 +188,39 @@ def create_app(settings=None, store=None):
         events, cursor = store.events_after(device, after)
         return 200, {"events": events, "cursor": str(cursor)}
 
+    def _media_key(request, device):
+        if not _path_device_ok(request, device):
+            return None, (403, {"detail": "a device may only use its own media path"})
+        if media is None:
+            return None, (503, {"detail": "media storage is not configured"})
+        key = request.path_params["sha256"]
+        if not SHA256_RE.match(key):
+            return None, (400, {"detail": "the media key must be a lowercase SHA-256 hex digest"})
+        return key, None
+
+    def put_media(request, device, body):
+        key, error = _media_key(request, device)
+        if error:
+            return error
+        if hashlib.sha256(body).hexdigest() != key:
+            return 400, {"detail": "the body does not match its SHA-256 key"}
+        content_type = sniff_image_type(body)
+        if content_type is None:
+            return 415, {"detail": "only JPEG, PNG, GIF and WebP images are accepted"}
+        created = media.put_if_absent(key, body, content_type)
+        # Only answered after the image is stored, like operation acks.
+        return 200, {"key": key, "status": "STORED" if created else "EXISTS", "bytes": len(body)}
+
+    def get_media(request, device, body):
+        key, error = _media_key(request, device)
+        if error:
+            return error
+        found = media.get(key)
+        if found is None:
+            return 404, {"detail": "no image with this key"}
+        data, content_type = found
+        return 200, data, content_type
+
     async def healthz(request):
         return Response("ok", media_type="text/plain")
 
@@ -185,6 +233,12 @@ def create_app(settings=None, store=None):
             Route("/v1/health", endpoint(health), methods=["GET"]),
             Route("/v1/devices/{device_id}/operations", endpoint(post_operations), methods=["POST"]),
             Route("/v1/devices/{device_id}/events", endpoint(get_events), methods=["GET"]),
+            Route(
+                "/v1/devices/{device_id}/media/{sha256}",
+                endpoint(put_media, max_bytes=settings.max_media_bytes),
+                methods=["PUT"],
+            ),
+            Route("/v1/devices/{device_id}/media/{sha256}", endpoint(get_media), methods=["GET"]),
         ],
         lifespan=lifespan,
         exception_handlers={404: not_found},

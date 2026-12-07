@@ -10,7 +10,9 @@ used to claim real cloud synchronization.
 Failure injection (for tests): POST /_mock/mode {"mode": ...}
   normal | error500 | bad_signature | reject | conflict | auth_fail | drop_acks
 """
+import hashlib
 import json
+import re
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,6 +28,7 @@ class MockAzureStore:
         self.operations = {}  # operationId -> envelope
         self.events = []  # ordered envelopes (+cloudSequence)
         self.seen_nonces = set()
+        self.media = {}  # sha256 -> bytes
         self.mode = "normal"
         self.requests = 0
 
@@ -57,6 +60,14 @@ def make_handler(store: MockAzureStore):
                 if store.mode == "bad_signature":
                     sig = "0" * 64
                 self.send_header("X-Qiosk-Signature", sig)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _send_raw(self, status, body, secret, nonce, ctype="application/octet-stream"):
+            self.send_response(status)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Qiosk-Signature", sign_response(secret, status, nonce, body))
             self.end_headers()
             self.wfile.write(body)
 
@@ -132,10 +143,26 @@ def make_handler(store: MockAzureStore):
                 cursor = str(events[-1]["cloudSequence"]) if events else str(after)
                 return self._send(200, {"events": events[:200], "cursor": cursor}, secret, nonce)
 
+            media = re.fullmatch(rf"/v1/devices/{re.escape(device)}/media/([0-9a-f]{{64}})", path)
+            if media and self.command == "PUT":
+                key = media.group(1)
+                if hashlib.sha256(body).hexdigest() != key:
+                    return self._send(400, {"detail": "body does not match key"}, secret, nonce)
+                with store.lock:
+                    status = "EXISTS" if key in store.media else "STORED"
+                    store.media.setdefault(key, body)
+                return self._send(200, {"key": key, "status": status, "bytes": len(body)}, secret, nonce)
+            if media and self.command == "GET":
+                data = store.media.get(media.group(1))
+                if data is None:
+                    return self._send(404, {"detail": "no image with this key"}, secret, nonce)
+                return self._send_raw(200, data, secret, nonce)
+
             return self._send(404, {"detail": "not found"}, secret, nonce)
 
         do_GET = _handle
         do_POST = _handle
+        do_PUT = _handle
 
     return Handler
 

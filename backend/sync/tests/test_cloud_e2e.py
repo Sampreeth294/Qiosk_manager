@@ -7,10 +7,13 @@ acks, cursors). It is still a local run, NOT Azure: the service uses a
 throw-away database qiosk_cloud_test_e2e_<random> on the local MongoDB,
 dropped afterwards. Skipped if azure/sync-api/.venv is missing.
 """
+import hashlib
 import os
 import secrets
+import shutil
 import socket
 import subprocess
+import tempfile
 import time
 import urllib.request
 import uuid
@@ -23,7 +26,7 @@ from django.utils import timezone
 from pymongo import MongoClient
 
 from sync.models import Device, InboundEvent, SyncOperation, SyncState
-from sync.transport import AzureSyncTransport
+from sync.transport import AzureSyncTransport, NotFound
 from sync.worker import SyncWorker
 
 from .test_sync import SECRET, SYNC_SETTINGS, BaseSyncTest, free_port
@@ -41,6 +44,7 @@ class CloudServiceEndToEndTests(BaseSyncTest):
     def setUpClass(cls):
         super().setUpClass()
         cls.db_name = f"qiosk_cloud_test_e2e_{secrets.token_hex(4)}"
+        cls.media_dir = tempfile.mkdtemp(prefix="qiosk-cloud-media-")
         port = free_port()
         cls.url = f"http://127.0.0.1:{port}"
         env = {
@@ -51,6 +55,9 @@ class CloudServiceEndToEndTests(BaseSyncTest):
             "DEVICE_SECRET_A1": SECRET,
             "DEVICE_SECRET_A2": A2_SECRET,
             "GAP_WAIT_SECONDS": "120",
+            # Local stand-in for Blob Storage (same endpoints, a directory).
+            "MEDIA_BACKEND": "local",
+            "MEDIA_LOCAL_DIR": cls.media_dir,
         }
         cls.proc = subprocess.Popen(
             [str(SERVICE_PYTHON), "-m", "uvicorn", "app.main:app_from_env", "--factory",
@@ -82,6 +89,7 @@ class CloudServiceEndToEndTests(BaseSyncTest):
         client = MongoClient(settings.MONGO_URI)
         client.drop_database(cls.db_name)
         client.close()
+        shutil.rmtree(cls.media_dir, ignore_errors=True)
         super().tearDownClass()
 
     def cloud_db(self):
@@ -95,6 +103,16 @@ class CloudServiceEndToEndTests(BaseSyncTest):
 
     def a2(self):
         return AzureSyncTransport(base_url=self.url, device_id="A2", secret=A2_SECRET, timeout=5)
+
+    def test_menu_image_travels_a1_to_a2_through_the_sync_api(self):
+        png = b"\x89PNG\r\n\x1a\n" + secrets.token_bytes(256)
+        digest = hashlib.sha256(png).hexdigest()
+        a1 = self.a1_worker().transport
+        self.assertEqual(a1.put_media(digest, png), "STORED")
+        self.assertEqual(a1.put_media(digest, png), "EXISTS")
+        self.assertEqual(self.a2().get_media(digest), png)
+        with self.assertRaises(NotFound):
+            self.a2().get_media(hashlib.sha256(b"never uploaded").hexdigest())
 
     def test_order_reaches_the_cloud_and_a2_only_through_the_sync_api(self):
         order = self.create_order()

@@ -1289,9 +1289,6 @@ def menu_vote_view(request):
     )
 
     if request.method == "GET":
-        from sync import conf
-
-        is_client = conf.is_client_device()
         if manage:
             votes = MenuVote.objects.filter(
                 restaurant=restaurant,
@@ -1316,7 +1313,7 @@ def menu_vote_view(request):
                             "category": item.category.name,
                             "description": item.description,
                             "price": item.price,
-                            "image_url": None if is_client else (item.image.url if item.image else None),
+                            "image_url": MenuItemSerializer._local_image_url(item),
                             "eligible": options.filter(pk=item.pk).exists(),
                             "votes": votes.filter(menu_item=item).count(),
                             "likes": votes.filter(
@@ -1371,7 +1368,7 @@ def menu_vote_view(request):
                         "name": item.name,
                         "description": item.description,
                         "category": item.category.name,
-                        "image_url": None if is_client else (item.image.url if item.image else None),
+                        "image_url": MenuItemSerializer._local_image_url(item),
                         "price": item.price,
                         **(
                             {

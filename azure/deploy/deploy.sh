@@ -7,7 +7,9 @@
 #   Cosmos DB for MongoDB (free tier)   operations store
 #   Key Vault                           device secrets + database connection string
 #   Container Registry (Basic)          the Sync API image (built in Azure, no local docker)
-#   User-assigned managed identity      lets the app read Key Vault and pull the image
+#   User-assigned managed identity      lets the app read Key Vault, pull the image
+#                                       and read/write menu images
+#   Storage account (Standard LRS)      private Blob container for menu images
 #   Container Apps environment + app    HTTPS endpoint, scales to zero when idle
 #
 # Secrets are never printed, written to disk, or put on a command line:
@@ -42,6 +44,14 @@ EOF
   echo "Resource names saved to $NAMES_FILE"
 fi
 
+# Added after the first deployments: derive the storage account name from the
+# registry suffix and remember it, so re-runs keep using the same account.
+if [[ -z "${STORAGE:-}" ]]; then
+  STORAGE="qiosksyncst${ACR#qiosksync}"
+  echo "STORAGE=$STORAGE" >> "$NAMES_FILE"
+fi
+MEDIA_CONTAINER="${MEDIA_CONTAINER:-menu-media}"
+
 step() { printf '\n==> %s\n' "$*"; }
 exists() { "$@" >/dev/null 2>&1; }
 
@@ -53,7 +63,7 @@ echo "Subscription: $(az account show --query name -o tsv)"
 step "Registering providers and the containerapp CLI extension"
 az extension add --name containerapp --upgrade --only-show-errors
 for ns in Microsoft.App Microsoft.OperationalInsights Microsoft.DocumentDB \
-          Microsoft.KeyVault Microsoft.ContainerRegistry Microsoft.ManagedIdentity; do
+          Microsoft.KeyVault Microsoft.ContainerRegistry Microsoft.ManagedIdentity Microsoft.Storage; do
   az provider register --namespace "$ns" --wait --only-show-errors
 done
 
@@ -156,6 +166,27 @@ ID_PRINCIPAL="$(az identity show -g "$RG" -n "$IDENTITY" --query principalId -o 
 az role assignment create --assignee-object-id "$ID_PRINCIPAL" --assignee-principal-type ServicePrincipal \
   --role "Key Vault Secrets User" --scope "$KV_ID" --only-show-errors -o none || true
 
+ID_CLIENT="$(az identity show -g "$RG" -n "$IDENTITY" --query clientId -o tsv)"
+
+step "Storage account $STORAGE (private menu images)"
+if ! exists az storage account show -g "$RG" -n "$STORAGE"; then
+  # No public blob access and no account keys: only Azure AD identities with
+  # a data role (the app's managed identity) can read or write images.
+  az storage account create -g "$RG" -n "$STORAGE" -l "$LOCATION" \
+    --sku Standard_LRS --kind StorageV2 --access-tier Hot --https-only true \
+    --min-tls-version TLS1_2 --allow-blob-public-access false --allow-shared-key-access false \
+    --only-show-errors -o none
+fi
+STORAGE_ID="$(az storage account show -g "$RG" -n "$STORAGE" --query id -o tsv)"
+# Created through the management API, so no data-plane key or role is needed here.
+if ! exists az storage container-rm show --storage-account "$STORAGE" -n "$MEDIA_CONTAINER"; then
+  az storage container-rm create --storage-account "$STORAGE" -n "$MEDIA_CONTAINER" \
+    --public-access off --only-show-errors -o none
+fi
+az role assignment create --assignee-object-id "$ID_PRINCIPAL" --assignee-principal-type ServicePrincipal \
+  --role "Storage Blob Data Contributor" \
+  --scope "$STORAGE_ID/blobServices/default/containers/$MEDIA_CONTAINER" --only-show-errors -o none || true
+
 step "Container registry $ACR and image build (runs in Azure)"
 if ! exists az acr show -g "$RG" -n "$ACR"; then
   az acr create -g "$RG" -n "$ACR" --sku Basic --admin-enabled false --only-show-errors -o none
@@ -203,7 +234,9 @@ fi
 
 KV_URI="https://$KV.vault.azure.net/secrets"
 SECRETS=("mongo-uri=keyvaultref:$KV_URI/mongo-uri,identityref:$ID_RES")
-ENVVARS=("MONGO_URI=secretref:mongo-uri" "MONGO_DB_NAME=$DB_NAME" "SYNC_DEVICES=$DEVICES")
+ENVVARS=("MONGO_URI=secretref:mongo-uri" "MONGO_DB_NAME=$DB_NAME" "SYNC_DEVICES=$DEVICES"
+         "MEDIA_BACKEND=blob" "MEDIA_BLOB_ACCOUNT_URL=https://$STORAGE.blob.core.windows.net"
+         "MEDIA_CONTAINER=$MEDIA_CONTAINER" "AZURE_CLIENT_ID=$ID_CLIENT")
 for device in "${DEVICE_LIST[@]}"; do
   lower="$(tr '[:upper:]' '[:lower:]' <<< "$device")"
   upper="$(tr '[:lower:]-' '[:upper:]_' <<< "$device")"

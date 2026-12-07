@@ -250,3 +250,47 @@ class SyncState(models.Model):
     def load(cls):
         obj, _ = cls.objects.get_or_create(key="default")
         return obj
+
+
+class MediaFile(models.Model):
+    """A menu image moving through Azure (content-addressed by SHA-256).
+
+    UPLOAD rows live on the device that owns the image (A1): the image is
+    sent to the Sync API before, or alongside, the event that references it.
+    DOWNLOAD rows live on receiving devices (A2): created when an inbound
+    event names an image, completed when the verified bytes are on disk.
+    """
+
+    class Direction(models.TextChoices):
+        UPLOAD = "UPLOAD", "Upload to Azure"
+        DOWNLOAD = "DOWNLOAD", "Download from Azure"
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        DONE = "DONE", "Done"
+        FAILED = "FAILED", "Failed (will retry)"
+        MISSING = "MISSING", "Missing (gave up)"
+
+    direction = models.CharField(max_length=10, choices=Direction.choices)
+    sha256 = models.CharField(max_length=64)
+    path = models.CharField(max_length=255)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    size = models.PositiveIntegerField(null=True, blank=True)
+    attempts = models.PositiveIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["direction", "sha256", "path"],
+                name="unique_media_transfer",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.direction} {self.path} ({self.status})"

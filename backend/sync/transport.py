@@ -14,7 +14,9 @@ API contract implemented by the Phase 2 Azure Sync API (and by mock_azure):
   GET  /v1/devices/{deviceId}/events?after=<cursor>
        -> 200 {"events": [envelope + "cloudSequence"], "cursor": "<next>"}
 """
+import hashlib
 import json
+import re
 import socket
 import ssl
 import urllib.error
@@ -51,6 +53,10 @@ class Retryable(TransportError):
         self.http_status = http_status
 
 
+class NotFound(TransportError):
+    """Azure answered with a correctly signed 404."""
+
+
 class BadAcknowledgement(TransportError):
     """Response unsigned, wrongly signed, or malformed. Never trusted."""
 
@@ -72,14 +78,18 @@ class AzureSyncTransport:
         if conf.require_https() and not self.base_url.startswith("https://"):
             raise NotConfigured("AZURE_SYNC_API_URL must use https://")
 
-    def _request(self, method, path, payload=None):
+    def _request(self, method, path, payload=None, *, raw_body=None, content_type="application/json",
+                 raw_response=False):
         self._check_config()
-        body = json.dumps(payload, separators=(",", ":")).encode() if payload is not None else b""
+        if raw_body is not None:
+            body = raw_body
+        else:
+            body = json.dumps(payload, separators=(",", ":")).encode() if payload is not None else b""
         parsed = urllib.parse.urlsplit(self.base_url)
         signed_path = (parsed.path.rstrip("/") + path) or "/"
         headers = sign_request(self.secret, self.device_id, method, signed_path, body)
-        headers["Content-Type"] = "application/json"
-        headers["Accept"] = "application/json"
+        headers["Content-Type"] = content_type
+        headers["Accept"] = "*/*" if raw_response else "application/json"
         headers["User-Agent"] = f"qiosk-sync/{conf.app_version()}"
         request = urllib.request.Request(
             self.base_url + path,
@@ -93,6 +103,10 @@ class AzureSyncTransport:
                 status, raw, sig = resp.status, resp.read(), resp.headers.get("X-Qiosk-Signature")
         except urllib.error.HTTPError as exc:
             status, raw = exc.code, exc.read()
+            if status == 404 and raw_response and verify_response(
+                self.secret, status, headers["X-Qiosk-Nonce"], raw, exc.headers.get("X-Qiosk-Signature")
+            ):
+                raise NotFound("Azure has no such object (signed 404)") from exc
             if status in (401, 403):
                 raise AuthFailed(f"Azure rejected device credentials (HTTP {status})") from exc
             raise Retryable(f"Azure returned HTTP {status}: {raw[:200]!r}", http_status=status) from exc
@@ -101,6 +115,8 @@ class AzureSyncTransport:
 
         if not verify_response(self.secret, status, headers["X-Qiosk-Nonce"], raw, sig):
             raise BadAcknowledgement("Response signature missing or invalid")
+        if raw_response:
+            return raw
         try:
             return json.loads(raw or b"{}")
         except ValueError as exc:
@@ -130,6 +146,30 @@ class AzureSyncTransport:
                 raise BadAcknowledgement(f"invalid ack status {ack.get('status')!r}")
             acks[op_id] = ack
         return acks
+
+    def _media_path(self, sha256):
+        if not re.fullmatch(r"[0-9a-f]{64}", sha256 or ""):
+            raise ValueError("media key must be a lowercase SHA-256 hex digest")
+        return f"/v1/devices/{urllib.parse.quote(self.device_id)}/media/{sha256}"
+
+    def put_media(self, sha256, data):
+        """Upload an image; returns "STORED" or "EXISTS" once Azure has it."""
+        if hashlib.sha256(data).hexdigest() != sha256:
+            raise ValueError("image bytes do not match their SHA-256")
+        result = self._request(
+            "PUT", self._media_path(sha256), raw_body=data, content_type="application/octet-stream"
+        )
+        status = result.get("status") if isinstance(result, dict) else None
+        if result.get("key") != sha256 or status not in ("STORED", "EXISTS"):
+            raise BadAcknowledgement(f"invalid media acknowledgement {result!r}")
+        return status
+
+    def get_media(self, sha256):
+        """Download an image and verify it is exactly the requested content."""
+        data = self._request("GET", self._media_path(sha256), raw_response=True)
+        if hashlib.sha256(data).hexdigest() != sha256:
+            raise BadAcknowledgement("downloaded image does not match its SHA-256")
+        return data
 
     def fetch_events(self, cursor=""):
         query = urllib.parse.urlencode({"after": cursor or ""})
