@@ -123,7 +123,10 @@ class MediaSyncTests(MockAzureMixin, BaseSyncTest):
 
             self.a2_worker().run_cycle()
 
-            self.assertEqual((Path(self.media_root) / "menu_items/idli.png").read_bytes(), PNG)
+            saved = Path(self.media_root) / "menu_items/idli.png"
+            self.assertEqual(saved.read_bytes(), PNG)
+            # Readable by the web server (another user), like uploaded media.
+            self.assertEqual(saved.stat().st_mode & 0o777, 0o644)
             row = MediaFile.objects.get(direction=MediaFile.Direction.DOWNLOAD)
             self.assertEqual(row.status, MediaFile.Status.DONE)
             self.assertEqual(MenuItemSerializer(self.item).data["image_url"], "/media/menu_items/idli.png")

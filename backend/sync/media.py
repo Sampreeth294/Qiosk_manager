@@ -17,6 +17,7 @@ import posixpath
 import tempfile
 from datetime import timedelta
 
+from django.conf import settings
 from django.core.files.storage import default_storage
 from django.utils import timezone
 
@@ -166,6 +167,9 @@ def _write_atomically(path, data):
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
+        # mkstemp creates the file as 0600; the web server (another user)
+        # must be able to read it, like any uploaded media file.
+        os.chmod(tmp, settings.FILE_UPLOAD_PERMISSIONS or 0o644)
         os.replace(tmp, target)
     except BaseException:
         if os.path.exists(tmp):
