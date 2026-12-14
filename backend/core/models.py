@@ -906,3 +906,43 @@ class FoodRating(models.Model):
 
     def __str__(self):
         return f"{self.user} rated {self.menu_item} {self.rating}/5"
+
+
+class PaymentSession(models.Model):
+    """One online payment attempt for an order through a payment gateway.
+
+    Local to the device that took the order (not synced); only the order's
+    payment_status/status changes are synced.
+    """
+
+    class Provider(models.TextChoices):
+        RAZORPAY = "RAZORPAY", "Razorpay"
+
+    class Status(models.TextChoices):
+        CREATED = "CREATED", "Waiting for payment"
+        PAID = "PAID", "Paid"
+        EXPIRED = "EXPIRED", "Expired"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.CASCADE,
+        related_name="payment_sessions",
+    )
+    provider = models.CharField(max_length=20, choices=Provider.choices, default=Provider.RAZORPAY)
+    mode = models.CharField(max_length=8, default="test")
+    gateway_reference = models.CharField(max_length=64, unique=True)
+    payment_url = models.URLField(max_length=300)
+    amount_paise = models.PositiveIntegerField()
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.CREATED)
+    gateway_payment_id = models.CharField(max_length=64, blank=True, default="")
+    expires_at = models.DateTimeField()
+    paid_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.provider} {self.gateway_reference} ({self.status})"

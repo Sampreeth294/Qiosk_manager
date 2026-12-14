@@ -13,6 +13,7 @@ type ApiOrder = {
   order_type: "DINE_IN" | "TAKEAWAY";
   table_number: string;
   status: OrderStatus;
+  payment_status: "PENDING" | "PAID" | "FAILED";
   total_amount: string;
   items: { id: string; item_name: string; quantity: number; unit_price: string }[];
   created_at: string;
@@ -23,6 +24,7 @@ type Order = {
   items: string[];
   total: number;
   status: OrderStatus;
+  paid: boolean;
   time: string;
   type: string;
 };
@@ -71,6 +73,7 @@ function mapOrder(order: ApiOrder): Order {
     items: order.items.map((item) => `${item.item_name} × ${item.quantity}`),
     total: Number(order.total_amount),
     status: order.status,
+    paid: order.payment_status === "PAID",
     time: new Date(order.created_at).toLocaleString(),
     type: order.order_type === "DINE_IN"
       ? order.table_number ? `Dine-in · Table ${order.table_number}` : "Dine-in"
@@ -146,6 +149,21 @@ function Orders() {
 
   function countStatus(status: OrderStatus) {
     return orders.filter((order) => order.status === status).length;
+  }
+
+  async function confirmPayment(order: Order) {
+    setUpdating(true);
+    setError("");
+    try {
+      const updated = await apiRequest<ApiOrder>(`/orders/${order.id}/payment/`, { method: "POST" });
+      const mapped = mapOrder(updated);
+      setOrders((current) => current.map((item) => item.id === mapped.id ? mapped : item));
+      setSelectedOrder(mapped);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Unable to confirm payment.");
+    } finally {
+      setUpdating(false);
+    }
   }
 
   async function updateStatus(order: Order, nextStatus: OrderStatus) {
@@ -285,7 +303,12 @@ function Orders() {
                   <td className="whitespace-nowrap px-6 py-4 font-bold text-slate-800">Kiosk / POS</td>
                   <td className="max-w-64 px-6 py-4 font-medium text-slate-700">{order.items.join(", ")}</td>
                   <td className="whitespace-nowrap px-6 py-4 font-bold text-amber-800">{order.type}</td>
-                  <td className="whitespace-nowrap px-6 py-4 font-black text-emerald-700 text-base">₹{order.total.toFixed(2)}</td>
+                  <td className="whitespace-nowrap px-6 py-4 font-black text-emerald-700 text-base">
+                    ₹{order.total.toFixed(2)}
+                    <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${order.paid ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-700"}`}>
+                      {order.paid ? "Paid" : "Unpaid"}
+                    </span>
+                  </td>
                   <td className="whitespace-nowrap px-6 py-4">
                     <span className={`inline-flex rounded-2xl px-3.5 py-1.5 text-xs font-black uppercase tracking-wider ring-1 ring-inset ${statusStyles[order.status]}`}>
                       {statusLabels[order.status]}
@@ -355,6 +378,21 @@ function Orders() {
               <div className="flex items-center justify-between border-t border-slate-200 pt-4">
                 <span className="font-bold text-slate-700">Total Bill Amount</span>
                 <span className="text-2xl font-black text-emerald-700">₹{selectedOrder.total.toFixed(2)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                <span className={`text-sm font-black ${selectedOrder.paid ? "text-emerald-700" : "text-rose-700"}`}>
+                  {selectedOrder.paid ? "✓ Payment received" : "Payment not received yet"}
+                </span>
+                {!selectedOrder.paid && selectedOrder.status !== "CANCELLED" && (
+                  <button
+                    type="button"
+                    disabled={updating}
+                    onClick={() => void confirmPayment(selectedOrder)}
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    Mark payment received
+                  </button>
+                )}
               </div>
               <div>
                 <label htmlFor="order-status" className="mb-2 block text-xs font-black uppercase tracking-wider text-slate-700">Update Order Workflow Status</label>

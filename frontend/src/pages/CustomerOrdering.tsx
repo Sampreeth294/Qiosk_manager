@@ -65,6 +65,18 @@ type CreatedOrder = {
 
 type PaymentMethod = "UPI" | "CASH_COUNTER" | "CARD";
 
+type UpiPayment = {
+  order_number: string;
+  payment_status: string;
+  order_status: string;
+  session_status: string | null;
+  amount: string;
+  mode: "test" | "live";
+  payment_url: string | null;
+  qr_svg: string | null;
+  expires_at: string | null;
+};
+
 type CartItem = {
   item: MenuItem;
   quantity: number;
@@ -146,6 +158,11 @@ export default function CustomerOrdering() {
   const [checkoutError, setCheckoutError] = useState("");
   const [createdOrder, setCreatedOrder] = useState<CreatedOrder | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("UPI");
+  // Order waiting for an online UPI payment (Razorpay) before it is confirmed.
+  const [paymentOrder, setPaymentOrder] = useState<CreatedOrder | null>(null);
+  const [upiPayment, setUpiPayment] = useState<UpiPayment | null>(null);
+  const [paymentError, setPaymentError] = useState("");
+  const [startingPayment, setStartingPayment] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isClientDevice, setIsClientDevice] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
@@ -352,6 +369,67 @@ export default function CustomerOrdering() {
     }
   }
 
+  const finishPayment = useCallback((order: CreatedOrder, paid: UpiPayment | null) => {
+    setPaymentOrder(null);
+    setUpiPayment(null);
+    setPaymentError("");
+    setCreatedOrder(
+      paid
+        ? { ...order, payment_status: paid.payment_status, status: paid.order_status }
+        : order,
+    );
+  }, []);
+
+  const startUpiPayment = useCallback(async (order: CreatedOrder) => {
+    setStartingPayment(true);
+    setPaymentError("");
+    try {
+      const payment = await apiRequest<UpiPayment>("/payments/upi/start/", {
+        method: "POST",
+        body: JSON.stringify({ order_number: order.order_number }),
+      });
+      if (payment.payment_status === "PAID") {
+        finishPayment(order, payment);
+        return;
+      }
+      setUpiPayment(payment);
+    } catch (error) {
+      setUpiPayment(null);
+      setPaymentError(
+        error instanceof Error ? error.message : "Online payment is not available. Please pay at the counter.",
+      );
+    } finally {
+      setStartingPayment(false);
+    }
+  }, [finishPayment]);
+
+  // Ask the backend (which asks Razorpay) every 3 seconds whether the QR was paid.
+  useEffect(() => {
+    if (!paymentOrder || !upiPayment || upiPayment.session_status !== "CREATED") return;
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      try {
+        const latest = await apiRequest<UpiPayment>("/payments/upi/status/", {
+          method: "POST",
+          body: JSON.stringify({ order_number: paymentOrder.order_number }),
+        });
+        if (cancelled) return;
+        if (latest.payment_status === "PAID") {
+          finishPayment(paymentOrder, latest);
+        } else if (latest.session_status !== "CREATED") {
+          setUpiPayment(latest);
+          setPaymentError("This payment QR has expired. Generate a new one or pay at the counter.");
+        }
+      } catch {
+        // Temporary network problem: keep waiting, the next poll retries.
+      }
+    }, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [paymentOrder, upiPayment, finishPayment]);
+
   async function placeOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
@@ -396,7 +474,12 @@ export default function CustomerOrdering() {
       setCart([]);
       setShowCheckout(false);
       setShowCartDrawer(false);
-      setCreatedOrder(order);
+      if (paymentMethod === "UPI") {
+        setPaymentOrder(order);
+        void startUpiPayment(order);
+      } else {
+        setCreatedOrder(order);
+      }
     } catch (error) {
       setCheckoutError(
         error instanceof Error ? error.message : "Unable to place order. Please try again.",
@@ -970,18 +1053,11 @@ export default function CustomerOrdering() {
                   </button>
                 </div>
 
-                {/* Simulated UPI QR Code Preview */}
                 {paymentMethod === "UPI" && (
-                  <div className="mt-4 flex flex-col items-center justify-center rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 p-5 text-center text-slate-900 shadow-sm">
-                    <p className="text-sm font-black text-slate-800">Scan & Pay ₹{total.toFixed(2)}</p>
-                    <img
-                      src="/images/fake_upi_qr.png"
-                      alt="UPI QR Code"
-                      className="my-2 h-44 w-44 rounded-xl border-2 border-slate-300 shadow-md bg-white p-2"
-                    />
-                    <p className="text-xs font-mono font-bold text-slate-700">UPI ID: rvcecanteen@upi</p>
-                    <p className="mt-1 text-[11px] font-semibold text-emerald-800">
-                      ✓ Instant counter token generated upon tap below
+                  <div className="mt-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 p-4 text-center text-slate-900 shadow-sm">
+                    <p className="text-sm font-black text-slate-800">Secure UPI payment of ₹{total.toFixed(2)}</p>
+                    <p className="mt-1 text-xs font-semibold text-emerald-800">
+                      A payment QR for the exact amount appears after you confirm. Your token is issued as soon as the payment is received.
                     </p>
                   </div>
                 )}
@@ -1005,10 +1081,79 @@ export default function CustomerOrdering() {
                   disabled={submitting}
                   className="w-full rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 py-5 text-2xl font-black text-white shadow-xl shadow-emerald-600/30 transition hover:brightness-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {submitting ? "Placing Order..." : "✅ Confirm & Generate Token"}
+                  {submitting
+                    ? "Placing Order..."
+                    : paymentMethod === "UPI"
+                      ? "✅ Confirm & Pay with UPI"
+                      : "✅ Confirm & Generate Token"}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Online UPI payment (Razorpay): QR for the exact amount, confirmed automatically */}
+      {paymentOrder && !createdOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-xl"
+          role="presentation"
+        >
+          <div className="relative my-auto w-full max-w-md rounded-3xl border-4 border-emerald-400 bg-white p-8 text-center text-slate-900 shadow-2xl">
+            <p className="text-sm font-extrabold uppercase tracking-widest text-emerald-700">Scan to pay with any UPI app</p>
+            <p className="mt-1 text-4xl font-black text-slate-900">{formatPrice(Number(paymentOrder.total_amount))}</p>
+            <p className="text-xs font-bold text-slate-500">
+              Order #{paymentOrder.display_order_number ?? paymentOrder.order_number.slice(0, 6).toUpperCase()}
+            </p>
+
+            {startingPayment && (
+              <p className="my-10 text-lg font-bold text-slate-600">Creating secure payment QR…</p>
+            )}
+
+            {!startingPayment && upiPayment?.qr_svg && upiPayment.session_status === "CREATED" && (
+              <>
+                <img
+                  src={upiPayment.qr_svg}
+                  alt="Payment QR code"
+                  className="mx-auto my-4 h-64 w-64 rounded-xl border-2 border-slate-200 bg-white p-2 shadow-md"
+                />
+                <p className="flex items-center justify-center gap-2 text-base font-bold text-emerald-800">
+                  <span className="inline-block h-3 w-3 animate-pulse rounded-full bg-emerald-500" />
+                  Waiting for payment…
+                </p>
+                <p className="mt-1 text-xs text-slate-500">GPay, PhonePe, Paytm, BHIM · secured by Razorpay</p>
+                {upiPayment.mode === "test" && (
+                  <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-900">
+                    TEST MODE – no real money. On the payment page choose UPI and enter <b>success@razorpay</b>.
+                  </p>
+                )}
+              </>
+            )}
+
+            {paymentError && (
+              <p role="alert" className="my-4 rounded-xl border-2 border-rose-300 bg-rose-50 p-3 text-sm font-bold text-rose-800">
+                {paymentError}
+              </p>
+            )}
+
+            <div className="mt-5 flex flex-col gap-3">
+              {paymentError && !startingPayment && (
+                <button
+                  type="button"
+                  onClick={() => void startUpiPayment(paymentOrder)}
+                  className="rounded-2xl bg-emerald-600 py-3 text-base font-extrabold text-white shadow-sm transition hover:bg-emerald-500"
+                >
+                  🔄 Try UPI again
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => finishPayment(paymentOrder, null)}
+                className="rounded-2xl border-2 border-slate-300 bg-white py-3 text-base font-extrabold text-slate-800 transition hover:bg-slate-100"
+              >
+                💵 Pay at the counter instead
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1020,11 +1165,19 @@ export default function CustomerOrdering() {
           role="presentation"
         >
           <div className="relative my-auto w-full max-w-lg rounded-3xl border-4 border-amber-400 bg-white p-8 text-center text-slate-900 shadow-2xl">
-            <span className="text-5xl">🎉</span>
-            <p className="mt-2 text-sm font-extrabold uppercase tracking-widest text-emerald-700">
-              Payment & Order Successful!
+            <span className="text-5xl">{createdOrder.payment_status === "PAID" ? "🎉" : "🧾"}</span>
+            <p
+              className={`mt-2 text-sm font-extrabold uppercase tracking-widest ${
+                createdOrder.payment_status === "PAID" ? "text-emerald-700" : "text-amber-700"
+              }`}
+            >
+              {createdOrder.payment_status === "PAID"
+                ? "Payment Received & Order Confirmed!"
+                : "Order Placed – Please Pay at the Counter"}
             </p>
-            <h2 className="mt-1 text-3xl font-black text-slate-900">Food is Being Prepared</h2>
+            <h2 className="mt-1 text-3xl font-black text-slate-900">
+              {createdOrder.payment_status === "PAID" ? "Food is Being Prepared" : "Show This Token at the Counter"}
+            </h2>
 
             {/* Massive Glowing Token Badge - 10-Foot Distance Hero */}
             <div className="kiosk-token-glow my-6 inline-block w-full rounded-3xl border-4 border-amber-400 bg-amber-50 p-6 shadow-xl">

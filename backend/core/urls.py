@@ -2,6 +2,12 @@
 from django.urls import path, register_converter
 
 from .ids import ObjectIdConverter
+from .payment_views import (
+    confirm_payment_by_staff_view,
+    payment_config_view,
+    start_upi_payment_view,
+    upi_payment_status_view,
+)
 
 register_converter(ObjectIdConverter, "oid")
 
@@ -181,6 +187,10 @@ urlpatterns = [
     # Order management
     path("orders/", order_list, name="order_list"),
     path("orders/create/", create_order, name="create_order"),
+    path("orders/<oid:pk>/payment/", confirm_payment_by_staff_view, name="confirm_payment_by_staff"),
+    path("payments/config/", payment_config_view, name="payment_config"),
+    path("payments/upi/start/", start_upi_payment_view, name="start_upi_payment"),
+    path("payments/upi/status/", upi_payment_status_view, name="upi_payment_status"),
     path(
     "orders/<oid:pk>/status/",
     update_order_status,
