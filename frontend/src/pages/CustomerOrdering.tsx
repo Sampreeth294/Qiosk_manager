@@ -70,6 +70,7 @@ type UpiPayment = {
   payment_status: string;
   order_status: string;
   session_status: string | null;
+  provider: "PHONEPE" | "RAZORPAY" | "UPI";
   amount: string;
   mode: "test" | "live";
   payment_url: string | null;
@@ -418,7 +419,11 @@ export default function CustomerOrdering() {
           finishPayment(paymentOrder, latest);
         } else if (latest.session_status !== "CREATED") {
           setUpiPayment(latest);
-          setPaymentError("This payment QR has expired. Generate a new one or pay at the counter.");
+          setPaymentError(
+            latest.session_status === "FAILED"
+              ? "The payment did not go through. Try again or pay at the counter."
+              : "This payment QR has expired. Generate a new one or pay at the counter.",
+          );
         }
       } catch {
         // Temporary network problem: keep waiting, the next poll retries.
@@ -1119,12 +1124,34 @@ export default function CustomerOrdering() {
                 />
                 <p className="flex items-center justify-center gap-2 text-base font-bold text-emerald-800">
                   <span className="inline-block h-3 w-3 animate-pulse rounded-full bg-emerald-500" />
-                  Waiting for payment…
+                  {upiPayment.provider === "UPI" ? "Waiting for the counter to confirm your payment…" : "Waiting for payment…"}
                 </p>
-                <p className="mt-1 text-xs text-slate-500">GPay, PhonePe, Paytm, BHIM · secured by Razorpay</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {upiPayment.provider === "UPI"
+                    ? "Scan with GPay, PhonePe, Paytm or BHIM – the amount is filled in. After paying, show the payment screen at the counter."
+                    : `Scan with your phone camera or any UPI app · secured by ${
+                        upiPayment.provider === "RAZORPAY" ? "Razorpay" : "PhonePe Payment Gateway"
+                      }`}
+                </p>
+                {upiPayment.payment_url && upiPayment.provider !== "UPI" && (
+                  <button
+                    type="button"
+                    onClick={() => window.open(upiPayment.payment_url ?? "", "_blank", "noopener")}
+                    className="mt-2 text-xs font-bold text-emerald-700 underline underline-offset-4 hover:text-emerald-800"
+                  >
+                    Open the payment page on this screen instead
+                  </button>
+                )}
                 {upiPayment.mode === "test" && (
                   <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-900">
-                    TEST MODE – no real money. On the payment page choose UPI and enter <b>success@razorpay</b>.
+                    {upiPayment.provider === "RAZORPAY" ? (
+                      <>TEST MODE – no real money. On the payment page choose UPI and enter <b>success@razorpay</b>.</>
+                    ) : (
+                      <>
+                        TEST MODE (PhonePe sandbox) – no real money. Pay by card <b>4208 5851 9011 6667</b>, expiry 06/27,
+                        CVV 508, OTP <b>123456</b>, and choose <b>Success</b>.
+                      </>
+                    )}
                   </p>
                 )}
               </>

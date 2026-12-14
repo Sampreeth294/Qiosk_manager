@@ -27,8 +27,8 @@ fi
 echo "Keys accepted by Razorpay."
 
 cp -p .env ".env.bak-$(date +%Y%m%d%H%M%S)"
-sed -i -E '/^(RAZORPAY_KEY_ID|RAZORPAY_KEY_SECRET)=/d' .env
-{ echo "RAZORPAY_KEY_ID=$KEY_ID"; echo "RAZORPAY_KEY_SECRET=$KEY_SECRET"; } >> .env
+sed -i -E '/^(PAYMENT_GATEWAY|RAZORPAY_KEY_ID|RAZORPAY_KEY_SECRET)=/d' .env
+{ echo "PAYMENT_GATEWAY=razorpay"; echo "RAZORPAY_KEY_ID=$KEY_ID"; echo "RAZORPAY_KEY_SECRET=$KEY_SECRET"; } >> .env
 chmod 600 .env
 echo "Saved to .env (backup kept)."
 

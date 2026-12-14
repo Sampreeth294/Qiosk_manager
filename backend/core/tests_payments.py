@@ -19,15 +19,30 @@ from .models import (
     RestaurantMembership,
 )
 
-TEST_KEYS = {"RAZORPAY_KEY_ID": "rzp_test_dummy", "RAZORPAY_KEY_SECRET": "dummy-secret"}
+RAZORPAY_ENV = {
+    "PAYMENT_GATEWAY": "razorpay",
+    "RAZORPAY_KEY_ID": "rzp_test_dummy",
+    "RAZORPAY_KEY_SECRET": "dummy-secret",
+}
+PHONEPE_ENV = {
+    "PAYMENT_GATEWAY": "phonepe",
+    "PHONEPE_CLIENT_ID": "TEST-CLIENT",
+    "PHONEPE_CLIENT_SECRET": "dummy-secret",
+    "PHONEPE_CLIENT_VERSION": "1",
+    "PHONEPE_ENV": "sandbox",
+}
+TEST_KEYS = PHONEPE_ENV
 
 
 class FakeRazorpay:
-    """Stands in for the Razorpay HTTP API."""
+    """Stands in for the Razorpay Payment Links API."""
 
     def __init__(self):
         self.links = {}
         self.created = []
+
+    def patches(self):
+        return [mock.patch.object(payments, "_razorpay_call", self)]
 
     def __call__(self, method, path, payload=None):
         if method == "POST" and path == "/payment_links":
@@ -46,21 +61,87 @@ class FakeRazorpay:
             return dict(self.links[path.rsplit("/", 1)[1]])
         raise AssertionError(f"unexpected call {method} {path}")
 
-    def pay(self, link_id, amount=None):
-        link = self.links[link_id]
+    def first_reference(self):
+        return next(iter(self.links))
+
+    def pay(self, reference, amount=None):
+        link = self.links[reference]
         link["amount_paid"] = link["amount"] if amount is None else amount
         link["status"] = "paid" if link["amount_paid"] >= link["amount"] else "partially_paid"
         link["payments"] = [{"payment_id": "pay_test123", "status": "captured"}]
 
+    def fail(self, reference):
+        self.links[reference]["status"] = "cancelled"
 
-@mock.patch.dict(os.environ, TEST_KEYS)
-class UpiGatewayPaymentTests(APITestCase):
+    def expected_payment_id(self):
+        return "pay_test123"
+
+
+class FakePhonePe:
+    """Stands in for the PhonePe PG Standard Checkout v2 API."""
+
+    def __init__(self):
+        self.orders = {}
+        self.created = []
+        self.token_requests = 0
+
+    def patches(self):
+        return [
+            mock.patch.object(payments, "_phonepe_call", self),
+            mock.patch.object(payments, "_phonepe_http_token", self.token),
+        ]
+
+    def token(self, body):
+        self.token_requests += 1
+        assert b"grant_type=client_credentials" in body
+        return {"access_token": "tok", "expires_at": int(timezone.now().timestamp()) + 3600, "token_type": "O-Bearer"}
+
+    def __call__(self, method, path, payload=None):
+        payments._phonepe_token()  # every real call needs a token
+        if method == "POST" and path == "/checkout/v2/pay":
+            ref = payload["merchantOrderId"]
+            assert len(ref) <= 63 and ref.replace("-", "").replace("_", "").isalnum()
+            assert 300 <= payload["expireAfter"] <= 3600
+            assert payload["paymentFlow"]["type"] == "PG_CHECKOUT"
+            self.orders[ref] = {"state": "PENDING", "amount": payload["amount"], "paymentDetails": []}
+            self.created.append(payload)
+            return {"orderId": f"OMO{len(self.orders)}", "state": "PENDING", "redirectUrl": f"https://mercury-uat.phonepe.com/transact/uat_v2?token={ref}"}
+        if method == "GET" and path.startswith("/checkout/v2/order/"):
+            ref = path.split("/")[4]
+            return dict(self.orders[ref], orderId="OMO1")
+        raise AssertionError(f"unexpected call {method} {path}")
+
+    def first_reference(self):
+        return next(iter(self.orders))
+
+    def pay(self, reference, amount=None):
+        order = self.orders[reference]
+        paid = order["amount"] if amount is None else amount
+        order["paymentDetails"] = [{"transactionId": "OM_test123", "state": "COMPLETED", "amount": paid, "paymentMode": "UPI_QR"}]
+        order["state"] = "COMPLETED" if paid >= order["amount"] else "PENDING"
+
+    def fail(self, reference):
+        self.orders[reference]["state"] = "FAILED"
+        self.orders[reference]["expireAt"] = int(timezone.now().timestamp() * 1000) + 600_000
+
+    def expected_payment_id(self):
+        return "OM_test123"
+
+
+class GatewayPaymentTestsMixin:
+    ENV = None
+    FAKE = None
+    PROVIDER = None
+
     def setUp(self):
         cache.clear()
-        self.fake = FakeRazorpay()
-        patcher = mock.patch.object(payments, "_call", self.fake)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        env_patch = mock.patch.dict(os.environ, self.ENV)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+        self.fake = self.FAKE()
+        for patcher in self.fake.patches():
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
         self.restaurant = Restaurant.objects.create(name="Pay Canteen", address="1 Pay Street")
         category = MenuCategory.objects.create(restaurant=self.restaurant, name="Meals")
@@ -83,27 +164,27 @@ class UpiGatewayPaymentTests(APITestCase):
         return self.client.post("/api/payments/upi/start/", {"order_number": order_number}, format="json")
 
     def _status(self, order_number):
-        cache.clear()  # skip the 3-second poll throttle
+        cache.delete_many([k for k in [f"qiosk-upi-poll:{s.pk}" for s in PaymentSession.objects.all()]])
         return self.client.post("/api/payments/upi/status/", {"order_number": order_number}, format="json")
 
-    def test_config_reports_test_mode(self):
+    def test_config_reports_gateway_in_test_mode(self):
         data = self.client.get("/api/payments/config/").json()
-        self.assertEqual(data, {"upi_gateway": True, "provider": "razorpay", "mode": "test"})
+        self.assertEqual(data, {"upi_gateway": True, "provider": self.PROVIDER.lower(), "mode": "test"})
 
-    def test_start_creates_link_for_server_side_total_with_qr(self):
+    def test_start_creates_payment_for_server_side_total_with_qr(self):
         order = self._order(quantity=2)
         response = self._start(order["order_number"])
         self.assertEqual(response.status_code, 201)
         data = response.json()
         self.assertEqual(self.fake.created[0]["amount"], 12000)  # 2 x 60.00 in paise
-        self.assertEqual(self.fake.created[0]["currency"], "INR")
-        self.assertFalse(self.fake.created[0]["accept_partial"])
         self.assertTrue(data["qr_svg"].startswith("data:image/svg+xml"))
-        self.assertEqual(data["payment_url"], "https://rzp.io/i/plink_1")
+        self.assertTrue(data["payment_url"].startswith("https://"))
         self.assertEqual(data["payment_status"], "PENDING")
         self.assertEqual(data["mode"], "test")
+        self.assertEqual(data["provider"], self.PROVIDER)
+        self.assertEqual(PaymentSession.objects.get().provider, self.PROVIDER)
 
-    def test_start_twice_reuses_the_same_link(self):
+    def test_start_twice_reuses_the_same_payment(self):
         order = self._order()
         self._start(order["order_number"])
         self._start(order["order_number"])
@@ -116,11 +197,12 @@ class UpiGatewayPaymentTests(APITestCase):
         data = self._status(order["order_number"]).json()
         self.assertEqual(data["payment_status"], "PENDING")
         self.assertEqual(data["order_status"], "PENDING")
+        self.assertEqual(data["session_status"], "CREATED")
 
-    def test_paid_link_confirms_order_and_records_sync_event(self):
+    def test_paid_confirms_order_and_records_sync_event(self):
         order = self._order()
         self._start(order["order_number"])
-        self.fake.pay("plink_1")
+        self.fake.pay(self.fake.first_reference())
         data = self._status(order["order_number"]).json()
         self.assertEqual(data["payment_status"], "PAID")
         self.assertEqual(data["order_status"], "CONFIRMED")
@@ -130,7 +212,7 @@ class UpiGatewayPaymentTests(APITestCase):
         self.assertEqual(db_order.payment_status, Order.PaymentStatus.PAID)
         session = PaymentSession.objects.get()
         self.assertEqual(session.status, PaymentSession.Status.PAID)
-        self.assertEqual(session.gateway_payment_id, "pay_test123")
+        self.assertEqual(session.gateway_payment_id, self.fake.expected_payment_id())
         self.assertTrue(
             SyncOperation.objects.filter(
                 entity_type="order",
@@ -142,9 +224,21 @@ class UpiGatewayPaymentTests(APITestCase):
     def test_partial_payment_does_not_confirm(self):
         order = self._order()
         self._start(order["order_number"])
-        self.fake.pay("plink_1", amount=500)
+        self.fake.pay(self.fake.first_reference(), amount=500)
         data = self._status(order["order_number"]).json()
         self.assertEqual(data["payment_status"], "PENDING")
+
+    def test_failed_payment_lets_customer_retry_with_new_qr(self):
+        order = self._order()
+        self._start(order["order_number"])
+        self.fake.fail(self.fake.first_reference())
+        data = self._status(order["order_number"]).json()
+        self.assertEqual(data["session_status"], "FAILED")
+        self.assertEqual(data["payment_status"], "PENDING")
+        retry = self._start(order["order_number"])
+        self.assertEqual(retry.status_code, 201)
+        self.assertEqual(len(self.fake.created), 2)
+        self.assertEqual(retry.json()["session_status"], "CREATED")
 
     def test_unknown_or_malformed_order_number(self):
         self.assertEqual(self._start("not-a-uuid").status_code, 404)
@@ -157,18 +251,42 @@ class UpiGatewayPaymentTests(APITestCase):
         )
         self.assertEqual(self._start(order["order_number"]).status_code, 409)
 
-    def test_not_configured_returns_503(self):
-        order = self._order()
-        with mock.patch.dict(os.environ, {"RAZORPAY_KEY_ID": "", "RAZORPAY_KEY_SECRET": ""}):
-            response = self._start(order["order_number"])
-        self.assertEqual(response.status_code, 503)
-
     def test_gateway_down_returns_502(self):
         order = self._order()
-        with mock.patch.object(payments, "_call", side_effect=payments.GatewayError("down")):
+        with mock.patch.object(payments, "create_checkout", side_effect=payments.GatewayError("down")):
             response = self._start(order["order_number"])
         self.assertEqual(response.status_code, 502)
         self.assertFalse(PaymentSession.objects.exists())
+
+
+class PhonePeGatewayPaymentTests(GatewayPaymentTestsMixin, APITestCase):
+    ENV = PHONEPE_ENV
+    FAKE = FakePhonePe
+    PROVIDER = "PHONEPE"
+
+    def test_token_is_cached_between_calls(self):
+        order = self._order()
+        self._start(order["order_number"])
+        self._status(order["order_number"])
+        self._status(order["order_number"])
+        self.assertEqual(self.fake.token_requests, 1)
+
+    def test_not_configured_returns_503(self):
+        order = self._order()
+        with mock.patch.dict(os.environ, {"PHONEPE_CLIENT_ID": "", "PHONEPE_CLIENT_SECRET": ""}):
+            response = self._start(order["order_number"])
+        self.assertEqual(response.status_code, 503)
+
+    def test_production_env_is_live_mode(self):
+        with mock.patch.dict(os.environ, {"PHONEPE_ENV": "production"}):
+            self.assertEqual(payments.mode(), "live")
+            self.assertIn("api.phonepe.com", payments._phonepe_hosts()["pg"])
+
+
+class RazorpayGatewayPaymentTests(GatewayPaymentTestsMixin, APITestCase):
+    ENV = RAZORPAY_ENV
+    FAKE = FakeRazorpay
+    PROVIDER = "RAZORPAY"
 
 
 @mock.patch.dict(os.environ, TEST_KEYS)
@@ -211,3 +329,61 @@ class StaffPaymentConfirmationTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["payment_status"], "PAID")
         self.assertEqual(response.json()["status"], "CONFIRMED")
+
+
+@mock.patch.dict(os.environ, {"PAYMENT_GATEWAY": "upi", "UPI_VPA": "canteen@okaxis", "UPI_NAME": "RVCE Canteen"})
+class DirectUpiPaymentTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.restaurant = Restaurant.objects.create(name="UPI Canteen", address="3 Pay Street")
+        category = MenuCategory.objects.create(restaurant=self.restaurant, name="Meals")
+        self.item = MenuItem.objects.create(category=category, name="Dosa", price="45.50")
+        response = self.client.post(
+            "/api/orders/create/",
+            {
+                "restaurant": str(self.restaurant.pk),
+                "order_type": "TAKEAWAY",
+                "items": [{"menu_item": str(self.item.pk), "quantity": 2}],
+            },
+            format="json",
+        )
+        self.order_number = response.json()["order_number"]
+
+    def _status(self):
+        cache.clear()
+        return self.client.post("/api/payments/upi/status/", {"order_number": self.order_number}, format="json").json()
+
+    def test_qr_is_upi_request_to_own_id_with_exact_amount(self):
+        response = self.client.post("/api/payments/upi/start/", {"order_number": self.order_number}, format="json")
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertEqual(data["provider"], "UPI")
+        self.assertEqual(data["mode"], "live")
+        url = data["payment_url"]
+        self.assertTrue(url.startswith("upi://pay?"))
+        self.assertIn("pa=canteen%40okaxis", url)
+        self.assertIn("am=91.00", url)
+        self.assertIn("cu=INR", url)
+        self.assertTrue(data["qr_svg"].startswith("data:image/svg+xml"))
+
+    def test_stays_pending_until_staff_confirm_then_kiosk_sees_paid(self):
+        self.client.post("/api/payments/upi/start/", {"order_number": self.order_number}, format="json")
+        self.assertEqual(self._status()["payment_status"], "PENDING")
+
+        staff = get_user_model().objects.create_user(username="upi-cashier", password="test-password")
+        RestaurantMembership.objects.create(
+            user=staff, restaurant=self.restaurant, role=RestaurantMembership.Role.STAFF,
+        )
+        order = Order.objects.get(order_number=self.order_number)
+        cashier = self.client_class()
+        cashier.force_login(staff)
+        self.assertEqual(cashier.post(f"/api/orders/{order.pk}/payment/").status_code, 200)
+
+        data = self._status()
+        self.assertEqual(data["payment_status"], "PAID")
+        self.assertEqual(data["order_status"], "CONFIRMED")
+
+    def test_missing_upi_id_returns_503(self):
+        with mock.patch.dict(os.environ, {"UPI_VPA": ""}):
+            response = self.client.post("/api/payments/upi/start/", {"order_number": self.order_number}, format="json")
+        self.assertEqual(response.status_code, 503)

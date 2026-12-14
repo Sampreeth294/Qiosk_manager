@@ -1,13 +1,15 @@
-"""Online UPI payment for kiosk orders through Razorpay Payment Links.
+"""Online UPI payment for kiosk orders through a payment gateway
+(PhonePe Payment Gateway by default, or Razorpay; see core/payments.py).
 
 Flow:
   1. Kiosk creates the order (status PENDING, payment_status PENDING).
   2. POST /api/payments/upi/start/ {order_number}: creates (or reuses) a
-     Razorpay Payment Link for the exact server-side order total and returns
-     a QR code of it.
+     hosted payment page at the gateway for the exact server-side order
+     total and returns a QR code of it.
   3. Kiosk polls POST /api/payments/upi/status/ {order_number}; the backend
-     asks Razorpay and, once the link is fully paid, marks the order PAID and
-     CONFIRMED (synced to the other device like any order update).
+     asks the gateway and, once it reports the full amount paid, marks the
+     order PAID and CONFIRMED (synced to the other device like any order
+     update).
 Staff can also confirm a payment by hand (POST /api/orders/<id>/payment/).
 
 The order_number is a random UUID known only to the kiosk that placed the
@@ -38,9 +40,9 @@ from .serializers import OrderSerializer
 
 logger = logging.getLogger(__name__)
 
-LINK_LIFETIME = timedelta(minutes=20)      # Razorpay needs >= 15 minutes
+LINK_LIFETIME = timedelta(minutes=20)      # PhonePe: 5-60 min, Razorpay: >= 15 min
 ORDER_PAYABLE_FOR = timedelta(minutes=30)  # older unpaid orders cannot start a payment
-STATUS_POLL_INTERVAL = 3                   # seconds between Razorpay lookups per order
+STATUS_POLL_INTERVAL = 3                   # seconds between gateway lookups per order
 
 
 def _rate_limited(request, action, limit, window):
@@ -69,6 +71,7 @@ def _session_payload(session, order):
         "payment_status": order.payment_status,
         "order_status": order.status,
         "session_status": session.status if session else None,
+        "provider": (session.provider if session else payments.gateway().upper()),
         "amount": str(order.total_amount),
         "mode": session.mode if session else payments.mode(),
         "payment_url": session.payment_url if session and session.status == PaymentSession.Status.CREATED else None,
@@ -133,7 +136,7 @@ def mark_order_paid(order_pk, *, request=None, source="gateway", session=None, p
 def payment_config_view(request):
     return Response({
         "upi_gateway": payments.is_configured(),
-        "provider": "razorpay",
+        "provider": payments.gateway(),
         "mode": payments.mode(),
     })
 
@@ -168,25 +171,24 @@ def start_upi_payment_view(request):
         expires_at = now + LINK_LIFETIME
         attempt = order.payment_sessions.count() + 1
         label = order.display_order_number or str(order.order_number)[:8]
+        description = f"{order.restaurant.name} order {label}"
         try:
-            link = payments.create_payment_link(
+            checkout = payments.create_checkout(
                 amount_paise=amount_paise,
-                reference_id=f"QK{order.order_number.hex[:20]}{attempt:02d}{uuid.uuid4().hex[:6]}",
-                description=f"{order.restaurant.name} order {label}",
-                expire_by=int(expires_at.timestamp()),
-                notes={"order_number": str(order.order_number), "token": label},
+                reference=f"QK{order.order_number.hex[:20]}{attempt:02d}{uuid.uuid4().hex[:6]}",
+                description=description,
+                expire_seconds=int(LINK_LIFETIME.total_seconds()),
+                notes={"order_number": str(order.order_number), "token": label, "description": description},
             )
         except payments.GatewayError as exc:
-            logger.warning("Razorpay payment link creation failed: %s", exc)
+            logger.warning("%s payment creation failed: %s", payments.gateway(), exc)
             return Response({"detail": "The payment gateway is not reachable. Please pay at the counter."}, status=502)
-        if not link.get("id") or not link.get("short_url"):
-            logger.warning("Razorpay returned an unexpected payment link response.")
-            return Response({"detail": "The payment gateway returned an invalid response."}, status=502)
         session = PaymentSession.objects.create(
             order=order,
+            provider=payments.gateway().upper(),
             mode=payments.mode(),
-            gateway_reference=link["id"],
-            payment_url=link["short_url"],
+            gateway_reference=checkout["reference"],
+            payment_url=checkout["payment_url"],
             amount_paise=amount_paise,
             expires_at=expires_at,
         )
@@ -209,20 +211,21 @@ def upi_payment_status_view(request):
     poll_key = f"qiosk-upi-poll:{session.pk}"
     if session.status == PaymentSession.Status.CREATED and cache.add(poll_key, 1, timeout=STATUS_POLL_INTERVAL):
         try:
-            link = payments.fetch_payment_link(session.gateway_reference)
+            result = payments.check_payment(session.gateway_reference)
         except (payments.GatewayError, payments.GatewayNotConfigured) as exc:
-            logger.warning("Razorpay status check failed: %s", exc)
-            link = None
-        if link is not None:
-            payment_id = payments.paid_payment_id(link)
-            if payment_id and int(link.get("amount_paid") or 0) >= session.amount_paise:
-                order, _ = mark_order_paid(order.pk, request=request, session=session, payment_id=payment_id)
+            logger.warning("%s status check failed: %s", payments.gateway(), exc)
+            result = None
+        if result is not None:
+            if result["state"] == "PAID" and result["amount_paid"] >= session.amount_paise:
+                order, _ = mark_order_paid(
+                    order.pk, request=request, session=session, payment_id=result["payment_id"] or "paid",
+                )
                 session.refresh_from_db()
-            elif link.get("status") in {"expired", "cancelled"}:
+            elif result["state"] in {"EXPIRED", "FAILED"}:
                 session.status = (
                     PaymentSession.Status.EXPIRED
-                    if link.get("status") == "expired"
-                    else PaymentSession.Status.CANCELLED
+                    if result["state"] == "EXPIRED"
+                    else PaymentSession.Status.FAILED
                 )
                 session.save(update_fields=["status", "updated_at"])
     if session.status == PaymentSession.Status.CREATED and session.expires_at <= timezone.now():

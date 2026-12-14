@@ -916,12 +916,15 @@ class PaymentSession(models.Model):
     """
 
     class Provider(models.TextChoices):
+        PHONEPE = "PHONEPE", "PhonePe"
+        UPI = "UPI", "Direct UPI (staff confirmed)"
         RAZORPAY = "RAZORPAY", "Razorpay"
 
     class Status(models.TextChoices):
         CREATED = "CREATED", "Waiting for payment"
         PAID = "PAID", "Paid"
         EXPIRED = "EXPIRED", "Expired"
+        FAILED = "FAILED", "Failed"
         CANCELLED = "CANCELLED", "Cancelled"
 
     order = models.ForeignKey(
@@ -929,10 +932,10 @@ class PaymentSession(models.Model):
         on_delete=models.CASCADE,
         related_name="payment_sessions",
     )
-    provider = models.CharField(max_length=20, choices=Provider.choices, default=Provider.RAZORPAY)
+    provider = models.CharField(max_length=20, choices=Provider.choices, default=Provider.PHONEPE)
     mode = models.CharField(max_length=8, default="test")
     gateway_reference = models.CharField(max_length=64, unique=True)
-    payment_url = models.URLField(max_length=300)
+    payment_url = models.CharField(max_length=500)
     amount_paise = models.PositiveIntegerField()
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.CREATED)
     gateway_payment_id = models.CharField(max_length=64, blank=True, default="")
