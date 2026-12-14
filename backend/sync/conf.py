@@ -52,12 +52,25 @@ def device_name():
 
 
 def device_secret():
-    """HMAC signing secret shared with the Azure Sync API. Never hardcoded."""
+    """HMAC signing secret shared with the Sync API on A1. Never hardcoded."""
     return _get("SYNC_DEVICE_SECRET", "") or ""
 
 
-def azure_sync_url():
-    return (_get("AZURE_SYNC_API_URL", "") or "").rstrip("/")
+def sync_api_url():
+    """Base URL of the Sync API on A1, e.g. https://100.x.y.z:8445.
+
+    AZURE_SYNC_API_URL is still read as a fallback so an old .env keeps working.
+    """
+    return (_get("SYNC_API_URL", "") or _get("AZURE_SYNC_API_URL", "") or "").rstrip("/")
+
+
+def ca_file():
+    """PEM file of the CA that signed A1's certificate (private cloud CA).
+
+    When set, only this CA is trusted for the Sync API; when empty the
+    system trust store is used.
+    """
+    return _get("SYNC_CA_FILE", "") or ""
 
 
 def enabled():
@@ -81,7 +94,7 @@ def backoff_max_seconds():
 
 
 def offline_probe_max_seconds():
-    """Longest wait between health probes while Azure is unreachable.
+    """Longest wait between health probes while the Sync API is unreachable.
 
     Kept short (unlike SYNC_BACKOFF_MAX_SECONDS, which spaces out retries of
     one failing operation) so a device reconnects soon after the network

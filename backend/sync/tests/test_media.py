@@ -3,7 +3,7 @@ Menu images through Azure: A1 uploads, A2 downloads, nothing direct.
 
 Uses the in-process mock of the Sync API (sync/mock_azure.py), like
 test_sync.py. The real Sync API media endpoints are covered by
-azure/sync-api/tests.
+cloud/sync-api/tests.
 """
 import hashlib
 import shutil

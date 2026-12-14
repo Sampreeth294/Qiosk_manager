@@ -232,7 +232,7 @@ def _handle_menu_item(event):
         },
     )
     if p.get("image") and p.get("image_sha256"):
-        # The picture itself comes from Azure too; the worker fetches it.
+        # The picture itself comes from the Sync API too; the worker fetches it.
         queue_download(p["image"], p["image_sha256"])
 
 

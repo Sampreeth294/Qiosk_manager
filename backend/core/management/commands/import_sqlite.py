@@ -9,7 +9,7 @@ Import the legacy SQLite database (backend/db.sqlite3) into MongoDB.
   re-mapped from the old integer ids. Permissions are matched by
   (app_label, model, codename).
 * Rows are saved with raw=True, so no sync events are generated (run
-  `manage.py sync_snapshot` afterwards to queue a baseline for Azure).
+  `manage.py sync_snapshot` afterwards to queue a baseline for the Sync API).
 * Sessions, admin log entries and old sync-queue rows are not imported
   (their ids no longer apply; users simply sign in again).
 """

@@ -97,7 +97,7 @@ class MenuItemSerializer(serializers.ModelSerializer):
     # Image links are site-relative ("/media/..."), so the browser loads them
     # from whatever address served the page (Docker :8090, Vite :5173, a LAN
     # IP), i.e. always from this device's own server. On A2 (CLIENT) the
-    # files arrive through Azure (sync/media.py); until a picture has been
+    # files arrive through the Sync API on A1 (sync/media.py); until a picture has been
     # downloaded no link is given and the page shows a placeholder.
     @staticmethod
     def _local_image_url(obj):

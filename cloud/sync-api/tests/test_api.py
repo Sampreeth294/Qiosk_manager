@@ -3,7 +3,7 @@ Sync API tests. They need a MongoDB (default: the local A1 replica set on
 127.0.0.1:27018) and use a throw-away database qiosk_cloud_test_<random>
 that is dropped afterwards; no other database is touched.
 
-  cd azure/sync-api && .venv/bin/python -m unittest -v
+  cd cloud/sync-api && .venv/bin/python -m unittest -v
 """
 import json
 import logging
@@ -22,7 +22,7 @@ from starlette.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
-from app.media import BlobMediaStore, LocalMediaStore
+from app.media import LocalMediaStore
 from app.shared.signing import sign_request, verify_response
 from app.store import Store
 
@@ -410,83 +410,6 @@ class MediaTests(SyncApiTestCase):
         self.client = TestClient(create_app(self.settings, self.store))
         self.client.__enter__()
         self.assertEqual(self.put(PNG).status_code, 503)
-
-
-class BlobMediaStoreTests(unittest.TestCase):
-    """BlobMediaStore against a fake Blob service + managed-identity endpoint."""
-
-    def setUp(self):
-        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
-        blobs, calls = {}, []
-        self.blobs, self.calls = blobs, calls
-
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
-
-            def _reply(self, status, body=b"", ctype="application/octet-stream"):
-                self.send_response(status)
-                self.send_header("Content-Type", ctype)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def do_GET(self):
-                calls.append(("GET", self.path, dict(self.headers)))
-                if self.path.startswith("/identity"):
-                    if self.headers.get("X-IDENTITY-HEADER") != "id-secret":
-                        return self._reply(401)
-                    token = json.dumps({"access_token": "tok", "expires_on": "9999999999"}).encode()
-                    return self._reply(200, token, "application/json")
-                if self.headers.get("Authorization") != "Bearer tok":
-                    return self._reply(403)
-                if self.path not in blobs:
-                    return self._reply(404)
-                data, ctype = blobs[self.path]
-                return self._reply(200, data, ctype)
-
-            def do_PUT(self):
-                calls.append(("PUT", self.path, dict(self.headers)))
-                if self.headers.get("Authorization") != "Bearer tok":
-                    return self._reply(403)
-                body = self.rfile.read(int(self.headers["Content-Length"]))
-                if self.headers.get("If-None-Match") == "*" and self.path in blobs:
-                    return self._reply(409)
-                blobs[self.path] = (body, self.headers["Content-Type"])
-                return self._reply(201)
-
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        base = f"http://127.0.0.1:{self.server.server_address[1]}"
-        self.env = mock.patch.dict(os.environ, {"IDENTITY_ENDPOINT": f"{base}/identity",
-                                                "IDENTITY_HEADER": "id-secret"})
-        self.env.start()
-        self.store = BlobMediaStore(base, "menu-media", client_id="client-123")
-
-    def tearDown(self):
-        self.env.stop()
-        self.server.shutdown()
-        self.server.server_close()
-
-    def test_put_get_and_no_overwrite_with_managed_identity_token(self):
-        key = sha(PNG)
-        self.assertTrue(self.store.put_if_absent(key, PNG, "image/png"))
-        self.assertFalse(self.store.put_if_absent(key, PNG, "image/png"))
-        self.assertEqual(self.store.get(key), (PNG, "image/png"))
-        self.assertIsNone(self.store.get(sha(JPEG)))
-        identity_calls = [c for c in self.calls if c[1].startswith("/identity")]
-        self.assertEqual(len(identity_calls), 1, "token must be cached")
-        self.assertIn("client_id=client-123", identity_calls[0][1])
-        self.assertIn("resource=https%3A%2F%2Fstorage.azure.com%2F", identity_calls[0][1])
-        put = next(c for c in self.calls if c[0] == "PUT")
-        headers = {k.lower(): v for k, v in put[2].items()}  # HTTP headers are case-insensitive
-        self.assertEqual(put[1], f"/menu-media/{key}")
-        self.assertEqual(headers["x-ms-blob-type"], "BlockBlob")
-        self.assertEqual(headers["if-none-match"], "*")
-        self.assertIn("x-ms-version", headers)
-        self.assertIn("x-ms-date", headers)
-
 
 if __name__ == "__main__":
     unittest.main()

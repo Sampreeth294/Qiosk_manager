@@ -27,19 +27,23 @@ rebuild. The data layer was switched from SQL to MongoDB (approved
  │                MongoDB replica set rs0 ◄── sync worker                 │
  │                (127.0.0.1:27018 only)                                  │
  └────────────────────────────────────────────────┼──────────────────────┘
-                                outbound HTTPS only│  no inbound ports,
-                                (HMAC-signed)      ▼  no public IP
-                 ┌──────────── Microsoft Azure ───────────────────────┐
-                 │ Sync API (Container Apps, azure/sync-api)          │
-                 │   validate → persist (Cosmos DB) → signed ACK      │
-                 │ Key Vault: device secrets, DB connection string    │
-                 │ (later, optional) Web PubSub wake-up over WSS      │
+                         HTTPS (HMAC-signed)│ internal Docker network
+                                             ▼
+                 ┌──────── A1 private cloud (same laptop) ────────────┐
+                 │ edge (Nginx, TLS, private CA)  :8443 UI  :8445 sync│
+                 │ Sync API (cloud/sync-api)                          │
+                 │   validate → persist (MongoDB qiosk_cloud) → ACK   │
+                 │ images: cloud-media/   secrets: .env.sync-api      │
                  └────────────────────────────▲───────────────────────┘
-                                              │ outbound HTTPS/WSS
-                                        A2 client (future)
+                                              │ HTTPS over Tailscale
+                                              │ (WireGuard-encrypted)
+                                        A2 client device
 ```
 
-There is **no network path between A1 and A2**. A1 never listens for Azure or A2.
+A2 never talks to A1's application, API or database. It reaches **only the
+Sync API**, which A1 hosts as its private cloud (it used to run on Azure). Both
+devices use the same signed protocol, so the Sync API could move to another
+host again with only a URL change.
 
 ## 3. MongoDB-specific design
 
@@ -111,7 +115,7 @@ Primary keys are ObjectIds, which the API exchanges as 24-character hex strings.
 4. Commit. Both the business data and its event exist, or neither does
    (`test_business_write_rolls_back_when_event_cannot_be_recorded`).
 5. After commit, the WebSocket broadcast runs.
-6. The worker later delivers the event to Azure.
+6. The worker later delivers the event to the Sync API.
 
 **What is captured:** restaurants, settings, menu categories and items, voting
 periods, votes, ratings, ingredients, stock movements, suppliers, purchase
@@ -156,7 +160,7 @@ events. The payload is the full entity state, so applying it is idempotent.
 
 | Field | Purpose |
 |---|---|
-| `operation_id` | UUID; the idempotency key Azure de-duplicates on |
+| `operation_id` | UUID; the idempotency key the Sync API de-duplicates on |
 | `event_id`, `event_type`, `entity_type`, `entity_id`, `entity_version`, `schema_version`, `occurred_at`, `payload`, `device_id` | Envelope |
 | `status` | `PENDING`, `PROCESSING`, `SYNCED`, `FAILED` or `CONFLICT` |
 | `retry_count`, `next_attempt_at`, `last_attempt_at`, `last_error` | Retry state |
@@ -174,8 +178,8 @@ The worker (`manage.py run_sync_worker`):
   blocks later versions until a manual retry.
 - **Offline:** operations stay `PENDING` with no retry penalty. The worker probes
   `/v1/health` with exponential backoff (5s doubling, 15 min cap, ±20% jitter)
-  and drains the backlog when Azure returns.
-- **Azure reachable but failing:** per-operation backoff; the operation becomes
+  and drains the backlog when the Sync API returns.
+- **Sync API reachable but failing:** per-operation backoff; the operation becomes
   `FAILED` after `SYNC_MAX_RETRIES`.
 - **ACK handling:** `ACCEPTED`/`DUPLICATE` → `SYNCED`, `REJECTED` → `FAILED`,
   `CONFLICT` → `CONFLICT`. Nothing becomes SYNCED without a response whose HMAC
@@ -185,21 +189,27 @@ The worker (`manage.py run_sync_worker`):
 - **Manual retry:** the Server Monitor "Retry all" button,
   `POST /api/sync/operations/retry/`, or `manage.py sync_retry`.
 
-## 7. Device authentication (A1 ↔ Azure)
+## 7. Device authentication (device ↔ Sync API)
 
 HMAC-SHA256 over `METHOD\nPATH\nTIMESTAMP\nNONCE\nsha256(body)` using
 `SYNC_DEVICE_SECRET`.
 
 - The server must reject a timestamp skew over 300s and a reused nonce.
 - Responses are signed over `RESPONSE\nSTATUS\nREQUEST_NONCE\nsha256(body)`.
-- `https://` is required whenever `DEBUG=false`.
-- The secret lives only in `.env` on A1 and in Azure Key Vault. The database
-  stores just a fingerprint.
+- `https://` is required whenever `DEBUG=false`. A1's edge uses a private CA
+  (`scripts/make_certs.sh`); devices trust only that CA via `SYNC_CA_FILE`.
+- Each device's secret lives only in its own `.env` and in A1's
+  `.env.sync-api` (chmod 600, git-ignored). The database stores just a
+  fingerprint.
 
-## 8. Azure Sync API (`azure/sync-api/`)
+## 8. Sync API (`cloud/sync-api/`)
 
-The cloud service is built and tested. Deploying it is documented in
-`docs/AZURE_DEPLOY.md`: Container Apps, Cosmos DB for MongoDB and Key Vault.
+Runs on A1 as the `sync-api` service of the qiosk-a1 Compose project, behind
+the `edge` Nginx (HTTPS). It stores operations in A1's MongoDB (database
+`qiosk_cloud`) and menu images in `cloud-media/`. Until December 2026 it ran on
+Azure (Container Apps, Cosmos DB, Blob Storage, Key Vault); the data was copied
+with `scripts/migrate_from_azure.sh`, keeping every `cloudSequence`, so device
+cursors stayed valid.
 
 | Endpoint | Behaviour |
 |---|---|
@@ -236,7 +246,7 @@ because that gap may still be committing:
 `backend/sync/`. A test fails if they drift apart.
 
 **Tests:**
-- `azure/sync-api/tests/` runs against a scratch database.
+- `cloud/sync-api/tests/` runs against a scratch database.
 - `backend/sync/tests/test_cloud_e2e.py` starts the real service as a separate
   process and runs A1's real worker against it.
 - `backend/sync/mock_azure.py` stays as a fast in-process double for the
@@ -258,7 +268,8 @@ events and events from unregistered devices, and de-duplicates the rest into
 
 ## 10. Known limitations
 
-- **The real Azure path is untested.** Sync was tested only against the local mock.
+- **Single host:** the Sync API shares A1's laptop and MongoDB. If A1 is off, A2 keeps
+  working offline and queues operations until A1 is back.
 - **Docker stack:** the full stack (backend/worker/nginx containers on MongoDB)
   and the `mongo-backup` restore test still need one run on this machine (see the
   Phase 1 report).

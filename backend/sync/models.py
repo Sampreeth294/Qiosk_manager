@@ -4,7 +4,7 @@ Persistent synchronization state for the A1 main server.
 Everything here lives in the SAME database as the business data, so a
 business write and its SyncOperation row commit (or roll back) together.
 That is the "transactional outbox" pattern: no event can be lost between
-saving an order and queueing it for Azure.
+saving an order and queueing it for the Sync API.
 """
 import uuid
 
@@ -12,7 +12,7 @@ from django.db import models
 
 
 class Device(models.Model):
-    """A device that participates in Azure-mediated synchronization.
+    """A device that participates in Sync-API-mediated synchronization.
 
     Only the local device (A1) is registered in Phase 1. Device secrets are
     NEVER stored here in plaintext: A1 reads its signing secret from the
@@ -80,7 +80,7 @@ class EntityVersion(models.Model):
 
 
 class SyncOperation(models.Model):
-    """One durable outbound event waiting for (or holding) an Azure ACK."""
+    """One durable outbound event waiting for (or holding) a Sync API ACK."""
 
     class Status(models.TextChoices):
         PENDING = "PENDING", "Pending"
@@ -179,7 +179,7 @@ class SyncAttempt(models.Model):
 
 
 class InboundEvent(models.Model):
-    """Events received FROM Azure (originating on other devices, e.g. A2).
+    """Events received FROM the Sync API (originating on other devices, e.g. A2).
 
     Phase 1 stores and validates them; applying them to business tables is
     wired through handlers registered in sync.inbound and is enabled in a
@@ -253,7 +253,7 @@ class SyncState(models.Model):
 
 
 class MediaFile(models.Model):
-    """A menu image moving through Azure (content-addressed by SHA-256).
+    """A menu image moving through the Sync API (content-addressed by SHA-256).
 
     UPLOAD rows live on the device that owns the image (A1): the image is
     sent to the Sync API before, or alongside, the event that references it.

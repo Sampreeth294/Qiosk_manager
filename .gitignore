@@ -1,4 +1,3 @@
-cat > .gitignore <<'EOF'
 # Python
 __pycache__/
 *.py[cod]
@@ -33,5 +32,6 @@ frontend/dist/
 .DS_Store
 backups/
 
-# Azure deploy: resource names for this subscription (no secrets)
-azure/deploy/names.env
+# Private cloud: Sync API menu images and TLS certificates (A1 only)
+cloud-media/
+certs/

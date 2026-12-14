@@ -1,9 +1,9 @@
 """
-Qiosk Azure Sync API: the only path between A1 and A2.
+Qiosk Sync API (A1 private cloud): the only path between A1 and A2.
 
 Devices connect OUT to this service over HTTPS; it never connects to them.
 
-  GET  /healthz                                unauthenticated liveness (Container Apps probe)
+  GET  /healthz                                unauthenticated liveness (Docker healthcheck)
   GET  /v1/health                              signed; also checks the database
   POST /v1/devices/{deviceId}/operations       store a batch, reply with signed acks
   GET  /v1/devices/{deviceId}/events?after=N   events from other devices after cursor N
@@ -134,7 +134,7 @@ def create_app(settings=None, store=None, media=None):
 
     def health(request, device, body):
         store.ping()
-        return 200, {"status": "ok", "service": "qiosk-azure-sync-api", "device": device}
+        return 200, {"status": "ok", "service": "qiosk-sync-api", "device": device}
 
     def _path_device_ok(request, device):
         return request.path_params["device_id"] == device

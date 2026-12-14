@@ -2,7 +2,7 @@
 
 ## 1. Architecture and Data Flow
 
-Qiosk uses a strict hub-and-spoke topology across two Ubuntu laptops and Microsoft Azure:
+Qiosk uses a hub-and-spoke topology across two Ubuntu laptops. The hub (the Sync API) is hosted on A1 as a private cloud:
 
 ```
 ┌─────────────── A1 (Main Server) ───────────────┐
@@ -10,11 +10,11 @@ Qiosk uses a strict hub-and-spoke topology across two Ubuntu laptops and Microso
 │                               │                │
 │                   MongoDB rs0 (qiosk)          │
 └───────────────────────────────┼────────────────┘
-                                │ outbound HTTPS (HMAC-signed)
+                                │ HTTPS (HMAC-signed), Docker network
                                 ▼
-               Microsoft Azure Sync API (azure/sync-api)
+       A1 private cloud: edge :8445 ──► Sync API (cloud/sync-api)
                                 ▲
-                                │ outbound HTTPS (HMAC-signed)
+                                │ HTTPS (HMAC-signed) over Tailscale
 ┌───────────────────────────────┼────────────────┐
 │                   MongoDB rs0 (qiosk_a2)       │
 │                               │                │
@@ -22,11 +22,11 @@ Qiosk uses a strict hub-and-spoke topology across two Ubuntu laptops and Microso
 └─────────────── A2 (Client Device) ─────────────┘
 ```
 
-- **Strict isolation:** A2 never connects to A1 (no A1 IP, hostname, API, WebSocket, or shared MongoDB). All cross-device communication flows exclusively through the Azure Sync API over outbound HTTPS.
+- **Isolation:** A2 never connects to A1's application (no A1 API, WebSocket, or shared MongoDB). All cross-device communication flows exclusively through the Sync API, which A1 hosts at `https://<A1 Tailscale IP>:8445`.
 - **Same codebase, client role:** Setting `QIOSK_DEVICE_ROLE=CLIENT` configures the backend and UI for A2:
-  - **Outbound:** Customer orders placed on A2 (`A2-01`, `A2-02`, ... per restaurant and day), kitchen/order status updates, customer food ratings, and menu votes are written atomically with a `SyncOperation` row (`PENDING`) inside a local MongoDB transaction and pushed to Azure by `worker`. An operation is marked `SYNCED` only after an HMAC-verified `ACCEPTED` or `DUPLICATE` acknowledgement bound to the request nonce.
-  - **Inbound:** A2's worker pulls events from Azure (`GET /v1/devices/A2/events?after=<cursor>`), validates and de-duplicates them into `InboundEvent`, applies A1's restaurants, settings, menu categories, menu items, and order updates using the **exact same MongoDB ObjectIds**, and broadcasts order updates over A2's own local Redis/Channels WebSocket.
-  - **Images:** Menu item payloads carry the image path and its SHA-256. A2 downloads the picture from the Azure Sync API (never from A1), verifies the hash and stores it in `a2/media/`. Until a picture has arrived, A2 shows `/images/menu-placeholder.svg`. See `docs/AZURE_DEPLOY.md` §6.
+  - **Outbound:** Customer orders placed on A2 (`A2-01`, `A2-02`, ... per restaurant and day), kitchen/order status updates, customer food ratings, and menu votes are written atomically with a `SyncOperation` row (`PENDING`) inside a local MongoDB transaction and pushed to the Sync API by `worker`. An operation is marked `SYNCED` only after an HMAC-verified `ACCEPTED` or `DUPLICATE` acknowledgement bound to the request nonce.
+  - **Inbound:** A2's worker pulls events from the Sync API (`GET /v1/devices/A2/events?after=<cursor>`), validates and de-duplicates them into `InboundEvent`, applies A1's restaurants, settings, menu categories, menu items, and order updates using the **exact same MongoDB ObjectIds**, and broadcasts order updates over A2's own local Redis/Channels WebSocket.
+  - **Images:** Menu item payloads carry the image path and its SHA-256. A2 downloads the picture from the Sync API (never from A1's app), verifies the hash and stores it in `a2/media/`. Until a picture has arrived, A2 shows `/images/menu-placeholder.svg`.
   - **Allowed vs. blocked on A2:** Customer ordering, menu viewing, POS/order/kitchen status updates, food ratings, customer voting, and `Client Monitor` are enabled. Restaurant creation/editing, settings editing, menu editing, procurement, suppliers, purchase orders, inventory administration, and expenses return `403 Forbidden`.
 
 ---
@@ -37,12 +37,13 @@ Copy `a2/.env.example` to `a2/.env`. Key variables:
 
 | Variable | Default (`a2/.env.example`) | Purpose |
 |---|---|---|
-| `QIOSK_DEVICE_ROLE` | `CLIENT` | Enables client mode (`A2` defaults, `403` on admin/menu/procurement/inventory endpoints, placeholder images until a picture arrives through Azure, `Client Monitor` UI). |
+| `QIOSK_DEVICE_ROLE` | `CLIENT` | Enables client mode (`A2` defaults, `403` on admin/menu/procurement/inventory endpoints, placeholder images until a picture arrives through the Sync API, `Client Monitor` UI). |
 | `SYNC_DEVICE_ID` | `A2` | Device identifier used for signing, outbox rows, and `A2-01` order numbering. |
 | `SYNC_DEVICE_NAME` | `"Qiosk Client Device"` | Human-readable label shown in `Device` and `Client Monitor`. |
 | `SYNC_INBOUND_ENABLED` | `true` | Enables inbound event pull from the Sync API (explicit `.env` value always overrides role defaults). |
-| `AZURE_SYNC_API_URL` | *(empty)* | Base `https://` URL of the Azure Sync API. Leave empty until Azure is deployed. |
-| `SYNC_DEVICE_SECRET` | `CHANGE_ME_...` | Shared HMAC-SHA256 secret for `A2` (must match Key Vault `device-secret-a2`). Never commit `.env`. |
+| `SYNC_API_URL` | *(empty)* | `https://<A1 Tailscale IP>:8445`, the Sync API on A1. Empty keeps operations PENDING. |
+| `SYNC_CA_FILE` | `/certs/qiosk-ca.pem` | A1's CA certificate; copy A1's `certs/qiosk-ca.pem` to `a2/certs/qiosk-ca.pem`. |
+| `SYNC_DEVICE_SECRET` | `CHANGE_ME_...` | Shared HMAC-SHA256 secret for `A2` (must match `DEVICE_SECRET_A2` in A1's `.env.sync-api`). Never commit `.env`. |
 | `DJANGO_SECRET_KEY` | `CHANGE_ME_...` | Django session/CSRF signing secret (unique to A2). |
 | `MONGO_DB_NAME` | `qiosk_a2` | Local MongoDB database name on A2's `rs0` replica set. |
 | `A2_MONGO_HOST_PORT` | `27019` | Host port bound to `127.0.0.1` for A2's MongoDB. |
@@ -128,7 +129,7 @@ User accounts and password hashes are **never synced**. A2 starts with zero user
    cd a2
    docker compose exec backend python manage.py createsuperuser
    ```
-2. Wait until A1's restaurant has synced to A2 (after Azure is connected), or create a staff user first and assign a `RestaurantMembership`:
+2. Wait until A1's restaurant has synced to A2 (after the Sync API is connected), or create a staff user first and assign a `RestaurantMembership`:
    ```bash
    cd a2
    # Create a membership once the Restaurant document has arrived via sync:
@@ -140,25 +141,29 @@ User accounts and password hashes are **never synced**. A2 starts with zero user
 
 ---
 
-## 6. Offline Mode & Expected Behavior Before Azure
+## 6. Offline Mode & Expected Behavior Before Sync Is Configured
 
-- **Without `AZURE_SYNC_API_URL`:**
+- **Without `SYNC_API_URL`:**
   - A2 operates normally and queues every local write in `SyncOperation` with `status=PENDING` (and `SyncState.azure_status=NOT_CONFIGURED`).
-  - **No menu before Azure is expected:** Because menus and restaurants originate on A1 and arrive only through Azure, a fresh A2 laptop has an empty menu until Azure is configured and A1 pushes its baseline (`sync_snapshot`). This is by design, not a bug.
-- **When Azure is unreachable or internet drops:**
+  - **No menu before sync is expected:** Because menus and restaurants originate on A1 and arrive only through the Sync API, a fresh A2 laptop has an empty menu until sync is configured. This is by design, not a bug.
+- **When A1 is unreachable (A1 off, Tailscale down):**
   - `SyncOperation` rows remain `PENDING` with zero retry penalty and survive container or laptop restarts.
   - The worker probes `/v1/health` with exponential backoff (5 s up to 15 min) and drains the backlog automatically once connectivity returns.
   - Operations become `SYNCED` only upon receiving a valid, nonce-bound HMAC signature from the Sync API.
 
 ---
 
-## 7. Connecting A2 to the Real Azure Sync API Later
+## 7. Connecting A2 to the Sync API on A1
 
-1. Deploy `azure/sync-api` using `docs/AZURE_DEPLOY.md` and note the printed `https://...` URL and `A2` secret stored in Azure Key Vault (`device-secret-a2`).
-2. Update `a2/.env` (configuration only, no code changes):
+1. Install Tailscale on A2, log in to the same tailnet as A1, and note A1's IP (`tailscale ip -4` on A1).
+2. Copy A1's **public** CA certificate (never `certs/ca/`) to A2:
+   ```bash
+   mkdir -p a2/certs && scp <user>@<A1 Tailscale IP>:Desktop/Qiosk_manager/certs/qiosk-ca.pem a2/certs/
+   ```
+3. Update `a2/.env` (configuration only, no code changes). The A2 secret stays the same:
    ```env
-   AZURE_SYNC_API_URL=https://<your-sync-api>.azurecontainerapps.io
-   SYNC_DEVICE_SECRET=<the A2 secret stored in Azure Key Vault>
+   SYNC_API_URL=https://<A1 Tailscale IP>:8445
+   SYNC_CA_FILE=/certs/qiosk-ca.pem
    ```
 3. Restart `backend` and `worker` so they pick up the new environment:
    ```bash
@@ -170,19 +175,19 @@ User accounts and password hashes are **never synced**. A2 starts with zero user
    cd a2
    docker compose exec backend python manage.py sync_status
    ```
-   On A1, run `docker compose exec backend python manage.py sync_snapshot` once so A1 publishes its existing restaurants, settings, categories, and menu items to Azure for A2 to pull.
+   The Sync API kept the full history when it moved from Azure to A1, so no cursor reset or `sync_snapshot` is needed.
 
 ---
 
-## 8. Two-Laptop Separate-Hotspots Test Procedure (Run After Azure Deploy)
+## 8. Two-Laptop Separate-Hotspots Test Procedure
 
-Do **not** run these until Azure Sync API is deployed and both A1 and A2 have `AZURE_SYNC_API_URL` and their respective `SYNC_DEVICE_SECRET` configured:
+Run these once both A1 and A2 have `SYNC_API_URL` and their respective `SYNC_DEVICE_SECRET` configured. Tailscale connects the two laptops across separate networks:
 
 1. Connect **Laptop 1 (A1)** to Hotspot/Wi-Fi A and **Laptop 2 (A2)** to a completely separate mobile hotspot B (no shared LAN).
-2. Confirm neither laptop can ping or reach the other's local IP/ports (`8090`, `8190`).
+2. Confirm A2 reaches only A1's edge over Tailscale (`curl --cacert a2/certs/qiosk-ca.pem https://<A1 Tailscale IP>:8445/healthz`), and not A1's app ports `8090`/`8091`.
 3. On A1, make sure `.env` has `SYNC_INBOUND_ENABLED=true` (otherwise A1 never receives A2's orders), restart with `docker compose up -d backend worker`, then run `register_peer --device-id A2 --role CLIENT` and `sync_snapshot`. Wait ~10 s and confirm A2's `/order` page displays A1's menu items with placeholder images and matching ObjectIds.
-4. Disconnect A2 from Hotspot B (offline). Place two orders on A2 (`A2-01`, `A2-02`), restart A2 (`docker compose restart backend worker`), and confirm **Client Monitor** shows `Pending: 2`, `Internet: Disconnected`, `Azure: Disconnected`.
-5. Reconnect A2 to Hotspot B. Confirm **Client Monitor** transitions to `Azure: Connected` and `Synced: 2`, and confirm A1's **Orders / Kitchen Display** shows `A2-01` and `A2-02` within a few polling cycles.
+4. Disconnect A2 from Hotspot B (offline). Place two orders on A2 (`A2-01`, `A2-02`), restart A2 (`docker compose restart backend worker`), and confirm **Client Monitor** shows `Pending: 2`, `Internet: Disconnected`, `Sync API: Disconnected`.
+5. Reconnect A2 to Hotspot B. Confirm **Client Monitor** transitions to `Sync API: Connected` and `Synced: 2`, and confirm A1's **Orders / Kitchen Display** shows `A2-01` and `A2-02` within a few polling cycles.
 6. Advance `A2-01` status on A1 (`CONFIRMED` → `PREPARING` → `READY`), and confirm A2's local UI updates via A2's own WebSocket.
 
 ---
@@ -191,15 +196,16 @@ Do **not** run these until Azure Sync API is deployed and both A1 and A2 have `A
 
 | Symptom | Cause / Action |
 |---|---|
-| Empty menu on A2 | Expected before Azure is configured or before A1 runs `sync_snapshot`. Check `Client Monitor` → `Azure sync API` and `Inbound applied`. |
-| `AZURE NOT CONFIGURED` | `AZURE_SYNC_API_URL` is blank in `a2/.env`. Queued orders stay safe as `PENDING`. |
-| `AUTH FAILED` | `SYNC_DEVICE_SECRET` in `a2/.env` does not match Key Vault `device-secret-a2`. Update `a2/.env` and restart `backend` and `worker`. |
+| Empty menu on A2 | Expected before sync is configured. Check `Client Monitor` → `Sync API (A1 private cloud)` and `Inbound applied`. |
+| `CLOUD SYNC NOT CONFIGURED` | `SYNC_API_URL` is blank in `a2/.env`, or `a2/certs/qiosk-ca.pem` is missing. Queued orders stay safe as `PENDING`. |
+| Disconnected with a certificate error | A1's certificate doesn't list the IP A2 uses: on A1 run `./scripts/make_certs.sh` then `docker compose restart edge`. |
+| `AUTH FAILED` | `SYNC_DEVICE_SECRET` in `a2/.env` does not match `DEVICE_SECRET_A2` in A1's `.env.sync-api`. Update `a2/.env` and restart `backend` and `worker`. |
 | `403` on menu/inventory/settings | Expected on A2 (`QIOSK_DEVICE_ROLE=CLIENT`); edit catalog/inventory only on A1. |
 | `Inbound rejected > 0` | An event's handler failed (bad payload or a business constraint). Its writes were rolled back and it is kept in `InboundEvent` (`status=REJECTED`) with the reason, so one bad event never blocks the feed. |
 | `Inbound conflicts > 0` | A stale/backward status or unauthorized client catalog write was rejected and logged in `InboundEvent` (`status=CONFLICT`) without skipping the cursor. |
 
 **Security notes:**
 - All A2 Docker ports (`8190`, `8191`, `27019`) bind exclusively to `127.0.0.1`.
-- Secrets exist only in `a2/.env` (mode `0600`, git-ignored) and Azure Key Vault — never in source files, Compose templates, or images.
+- Secrets exist only in `a2/.env` (mode `0600`, git-ignored) and A1's `.env.sync-api` — never in source files, Compose templates, or images.
 - `SYNC_REQUIRE_HTTPS` is automatically enforced whenever `DJANGO_DEBUG=false`.
 - Accounts, password hashes, sessions, and `receipt_token_hash` / `anonymous_key` are never emitted to the sync queue.

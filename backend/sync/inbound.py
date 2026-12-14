@@ -1,5 +1,5 @@
 """
-Receiving events that other devices published through Azure.
+Receiving events that other devices published through the Sync API.
 
 Validates, authenticates the source, de-duplicates, enforces per-(device,
 entity) version ordering (parking version-gapped events as RECEIVED until

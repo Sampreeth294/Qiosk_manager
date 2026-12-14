@@ -5,7 +5,7 @@ Runs two separate Django configurations with separate MongoDB databases:
 - A1 (SERVER) in the Django test database
 - A2 (CLIENT) in an isolated Django WSGI server + worker subprocesses backed
   by its own MongoDB database (qiosk_a2_test_e2e_<random>)
-talking ONLY through the real `azure/sync-api` service running locally as a
+talking ONLY through the real `cloud/sync-api` service running locally as a
 local stand-in for Azure (never real Azure).
 """
 import http.cookiejar
@@ -41,7 +41,7 @@ from .test_sync import SECRET, SYNC_SETTINGS, BaseSyncTest, free_port
 S = SyncOperation.Status
 REPO_ROOT = Path(__file__).resolve().parents[3]
 BACKEND_DIR = REPO_ROOT / "backend"
-SERVICE_DIR = REPO_ROOT / "azure" / "sync-api"
+SERVICE_DIR = REPO_ROOT / "cloud" / "sync-api"
 SERVICE_PYTHON = SERVICE_DIR / ".venv" / "bin" / "python"
 A2_SECRET = "a2-e2e-secret-" + "k" * 30
 
@@ -83,7 +83,7 @@ class _HttpSession:
             return exc.code, json.loads(raw) if raw else None
 
 
-@skipUnless(SERVICE_PYTHON.exists(), "azure/sync-api/.venv not installed")
+@skipUnless(SERVICE_PYTHON.exists(), "cloud/sync-api/.venv not installed")
 @override_settings(**SYNC_SETTINGS)
 class A2ClientEndToEndTests(BaseSyncTest):
     @classmethod
@@ -111,7 +111,7 @@ class A2ClientEndToEndTests(BaseSyncTest):
             "SYNC_INBOUND_ENABLED": "true",
             "SYNC_REQUIRE_HTTPS": "False",
             "SYNC_BACKOFF_BASE_SECONDS": "0",
-            "AZURE_SYNC_API_URL": cls.standin_url,
+            "SYNC_API_URL": cls.standin_url,
             "DJANGO_ALLOWED_HOSTS": "localhost,127.0.0.1",
             "CSRF_TRUSTED_ORIGINS": cls.a2_url,
         }
@@ -246,7 +246,7 @@ class A2ClientEndToEndTests(BaseSyncTest):
     def _run_a2_python(cls, code, url_override=None):
         env = dict(cls.a2_env)
         if url_override is not None:
-            env["AZURE_SYNC_API_URL"] = url_override
+            env["SYNC_API_URL"] = url_override
         script = (
             "import os, django; os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings'); "
             "django.setup(); " + code
@@ -491,5 +491,5 @@ class A2ClientEndToEndTests(BaseSyncTest):
         combined = compose_text + "\n" + env_text
         for forbidden in ("8090", "8091", "27018", "qiosk-a1", "host.docker.internal"):
             self.assertNotIn(forbidden, combined)
-        self.assertIn("AZURE_SYNC_API_URL=", env_text)
+        self.assertIn("SYNC_API_URL=", env_text)
         self.assertIn("QIOSK_DEVICE_ROLE=CLIENT", env_text)

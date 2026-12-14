@@ -1,4 +1,4 @@
-"""Run the Azure sync worker until SIGTERM/SIGINT."""
+"""Run the cloud sync worker until SIGTERM/SIGINT."""
 import signal
 import threading
 
@@ -9,7 +9,7 @@ from sync.worker import SyncWorker
 
 
 class Command(BaseCommand):
-    help = "Run the background synchronization worker (outbound queue -> Azure)."
+    help = "Run the background synchronization worker (outbound queue -> Sync API)."
 
     def add_arguments(self, parser):
         parser.add_argument("--once", action="store_true", help="Run a single cycle and exit.")

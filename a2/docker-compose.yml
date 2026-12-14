@@ -6,7 +6,9 @@
 #
 # Every published port is bound to 127.0.0.1 and configurable via a2/.env.
 # MongoDB runs locally on this laptop as single-node replica set rs0.
-# A2 connects ONLY outbound to AZURE_SYNC_API_URL over HTTPS; it never connects to A1.
+# A2 connects ONLY outbound to SYNC_API_URL: the Sync API on A1 (private cloud),
+# over HTTPS through Tailscale. Copy A1's CA certificate to a2/certs/qiosk-ca.pem
+# (SYNC_CA_FILE) so A2 trusts A1's certificate.
 
 name: qiosk-a2
 
@@ -23,6 +25,7 @@ x-backend: &backend
   volumes:
     - ./media:/app/media
     - ./backups:/backups
+    - ./certs:/certs:ro
   restart: unless-stopped
   logging: *logging
 
@@ -72,6 +75,7 @@ services:
     volumes:
       - ./media:/app/media
       - ./backups:/backups
+      - ./certs:/certs:ro
       # Report the laptop's OS (Ubuntu), not the container's, for device A2.
       - /etc/os-release:/host/os-release:ro
     depends_on:

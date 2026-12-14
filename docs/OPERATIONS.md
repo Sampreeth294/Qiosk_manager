@@ -74,23 +74,31 @@ The default `MONGO_URI` is `mongodb://127.0.0.1:27018/?directConnection=true`.
 **Tests:** `cd backend && ../.venv/bin/python manage.py test core sync --parallel 1`.
 They create and drop a `test_qiosk` database and need the replica set.
 
-### Trying sync against the local mock (no Azure needed)
+### Trying sync against the local mock
 
 ```bash
-# In backend/.env: AZURE_SYNC_API_URL=http://127.0.0.1:8765  (allowed only while DJANGO_DEBUG=true)
+# In backend/.env: SYNC_API_URL=http://127.0.0.1:8765  (allowed only while DJANGO_DEBUG=true)
 ../.venv/bin/python manage.py mock_azure --port 8765
 ```
 
-## 5. Connecting to the Azure Sync API
+## 5. The Sync API on A1 (private cloud)
 
-Full steps are in `docs/AZURE_DEPLOY.md`. In short:
+The `sync-api` and `edge` services are part of this Compose project. One-time setup:
 
 ```bash
-./azure/deploy/deploy.sh                 # creates/updates the Azure resources, prints the URL
-nano .env                                # AZURE_SYNC_API_URL=https://<printed URL>
-docker compose up -d backend worker
-docker compose exec backend python manage.py sync_snapshot     # once: full baseline
+./scripts/make_certs.sh            # private CA + edge certificate (re-run after Tailscale is up)
+./scripts/make_sync_api_env.sh     # .env.sync-api: SYNC_DEVICES + DEVICE_SECRET_<ID>
+# .env: SYNC_API_URL=https://edge:8445  SYNC_CA_FILE=/certs/qiosk-ca.pem
+# .env: A1_EDGE_BIND=<A1 Tailscale IP> so A2 can reach https://<IP>:8445
+docker compose up -d --build
 ```
+
+A2 needs `SYNC_API_URL=https://<A1 Tailscale IP>:8445` and a copy of
+`certs/qiosk-ca.pem` at `a2/certs/qiosk-ca.pem`. Never copy `certs/ca/` (the CA key).
+`sync_snapshot` is only needed for a brand-new Sync API database.
+
+Sync API data (`qiosk_cloud`) is not in the automatic backup below; back it up
+with `docker compose exec mongo mongodump --db qiosk_cloud --archive > backups/qiosk_cloud.archive`.
 
 ## 6. Backups
 
@@ -127,7 +135,7 @@ The script:
 4. Runs `mongorestore --drop`.
 5. Restarts everything.
 
-Pending operations in the backup are re-sent. Azure de-duplicates them by
+Pending operations in the backup are re-sent. The Sync API de-duplicates them by
 `operationId`.
 
 ## 8. Troubleshooting
@@ -138,10 +146,10 @@ Pending operations in the backup are re-sent. Azure de-duplicates them by
 | `LOCAL DATABASE DISCONNECTED` | `docker compose ps mongo` and `docker compose logs --tail 50 mongo`. |
 | MongoDB keeps restarting | Probably low memory. The cache is capped at 0.5 GB (`--wiredTigerCacheSizeGB`). Check `free -m` and close other heavy containers. |
 | `Bind for 0.0.0.0:27017 failed: port is already allocated` | Another MongoDB uses 27017. This project uses 27018 (`MONGO_HOST_PORT`). |
-| `AZURE NOT CONFIGURED` | Expected until Phase 2. Operations stay PENDING locally. |
-| `AZURE DISCONNECTED` + `INTERNET DISCONNECTED` | No internet. Sync resumes on its own. |
-| `AZURE DISCONNECTED`, internet OK | The Azure service is down or the URL is wrong. Check the last-error text. |
-| Azure status `AUTH FAILED` / credentials "Changed since registration" | `SYNC_DEVICE_SECRET` doesn't match Key Vault, or changed. Fix it, then `manage.py register_device`. |
+| `CLOUD SYNC NOT CONFIGURED` | `SYNC_API_URL` is empty, or `SYNC_CA_FILE` can't be read. Operations stay PENDING locally. |
+| `CLOUD SYNC DISCONNECTED` + `INTERNET DISCONNECTED` | No network. Sync resumes on its own. |
+| `CLOUD SYNC DISCONNECTED`, internet OK | `docker compose ps sync-api edge`; check the last-error text (certificate errors: re-run `make_certs.sh`). |
+| Sync status `AUTH FAILED` / credentials "Changed since registration" | `SYNC_DEVICE_SECRET` doesn't match `.env.sync-api`, or changed. Fix it, then `manage.py register_device`. |
 | `SYNC WORKER NOT RUNNING` | `docker compose logs worker`, then `docker compose up -d worker`. |
 | `SYNCHRONIZATION FAILED` | Fix the cause shown in the table, then **Retry all**. |
 | `permission denied ... docker.sock` | Run `sudo usermod -aG docker $USER`, then log out and back in. |

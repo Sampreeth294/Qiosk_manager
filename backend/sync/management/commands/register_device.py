@@ -72,5 +72,5 @@ class Command(BaseCommand):
         ))
         if not conf.device_secret():
             self.stdout.write(self.style.WARNING(
-                "SYNC_DEVICE_SECRET is not set: the device cannot authenticate to Azure yet."
+                "SYNC_DEVICE_SECRET is not set: the device cannot authenticate to the Sync API yet."
             ))

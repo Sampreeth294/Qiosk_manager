@@ -105,7 +105,7 @@ const STATE_STYLES: Record<string, string> = {
   "SYNCHRONIZATION COMPLETED": "border-emerald-300 bg-emerald-50 text-emerald-900",
   "SYNCHRONIZATION IN PROGRESS": "border-sky-300 bg-sky-50 text-sky-900",
   "SYNCHRONIZATION PENDING": "border-amber-300 bg-amber-50 text-amber-900",
-  "AZURE NOT CONFIGURED": "border-slate-300 bg-slate-100 text-slate-700",
+  "CLOUD SYNC NOT CONFIGURED": "border-slate-300 bg-slate-100 text-slate-700",
   "DATABASE NOT A REPLICA SET": "border-rose-300 bg-rose-50 text-rose-900",
 };
 
@@ -289,15 +289,15 @@ export default function ServerMonitor() {
           <Row label="Host uptime" value={formatDuration(system.host_uptime_seconds)} />
         </Card>
 
-        <Card title="Network & Azure">
+        <Card title="Network & Cloud Sync">
           <Row label="Internet" value={network.internet_connected ? "Connected" : "Disconnected"} ok={network.internet_connected} />
           <Row
-            label="Azure sync API"
+            label="Sync API (A1 private cloud)"
             value={network.azure_configured ? network.azure_status.replace("_", " ") : "Not configured"}
             ok={network.azure_configured ? network.azure_status === "CONNECTED" : null}
           />
           <Row label="Endpoint" value={network.azure_endpoint_host ?? "—"} />
-          <Row label="Last Azure success" value={formatTime(network.last_azure_success_at)} />
+          <Row label="Last sync success" value={formatTime(network.last_azure_success_at)} />
           <Row label="Last checked" value={formatTime(network.azure_checked_at)} />
           {network.next_retry_at && <Row label="Next retry" value={formatTime(network.next_retry_at)} />}
           {network.last_error && (

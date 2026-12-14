@@ -1,10 +1,10 @@
 """Queue a SNAPSHOT event for every tracked record (initial cloud seeding).
 
 Existing data that pre-dates the outbox has no events. Run this once before
-the first real Azure sync so the cloud receives a full baseline.
+the first real cloud sync so the cloud receives a full baseline.
 
   --only menu_item   resend just one entity type, e.g. so client devices get
-                     the image fingerprints and fetch menu pictures via Azure.
+                     the image fingerprints and fetch menu pictures via the Sync API.
 """
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction

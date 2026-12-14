@@ -8,10 +8,10 @@ Guarantees
   operation returns to PENDING (restart recovery).
 * Per-entity ordering: only the oldest unsynced operation of an entity is
   eligible, so v3 of an order is never delivered before v2.
-* Offline (no internet / Azure down): operations stay PENDING with no retry
-  penalty; the worker probes Azure health with exponential backoff and
+* Offline (network down / Sync API down): operations stay PENDING with no retry
+  penalty; the worker probes Sync API health with exponential backoff and
   resumes automatically.
-* Azure reachable but failing (5xx / bad ACK): per-operation exponential
+* Sync API reachable but failing (5xx / bad ACK): per-operation exponential
   backoff; FAILED after SYNC_MAX_RETRIES. REJECTED -> FAILED immediately,
   CONFLICT -> CONFLICT. Both block later ops of that entity until a manual
   retry (dashboard / API / manage.py sync_retry).
@@ -248,7 +248,7 @@ class SyncWorker:
                 else Device.ConnectionStatus.OFFLINE
             ),
         )
-        logger.warning("Azure %s: %s (next probe in %.0fs)", status, error, delay)
+        logger.warning("Sync API %s: %s (next probe in %.0fs)", status, error, delay)
 
     def ensure_connected(self):
         """Cheap health probe while disconnected, with exponential backoff."""
@@ -283,7 +283,7 @@ class SyncWorker:
         stats["sent"] = len(ops)
         try:
             # Images go first, so a receiver never sees an event naming a
-            # picture that Azure does not have yet. A failed image upload is
+            # picture that the Sync API does not have yet. A failed image upload is
             # retried later and does not hold back the event itself.
             media.upload_for_operations(self.transport, ops)
             acks = self.transport.send_operations([op.to_envelope() for op in ops])
@@ -334,7 +334,7 @@ class SyncWorker:
             self._mark_disconnected(SyncState.AzureStatus.AUTH_FAILED, exc)
             return 0
         except (Unavailable, Retryable, BadAcknowledgement) as exc:
-            # The pull is often the only Azure call while nothing is queued,
+            # The pull is often the only Sync API call while nothing is queued,
             # so its failure must show in the status, not only in the log.
             logger.warning("Inbound fetch failed: %s", exc)
             self._mark_disconnected(SyncState.AzureStatus.DISCONNECTED, exc)

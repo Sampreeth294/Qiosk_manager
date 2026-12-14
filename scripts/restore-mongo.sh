@@ -5,7 +5,7 @@
 #
 # Steps: verify checksum -> safety backup of CURRENT data -> stop app and
 # worker -> mongorestore --drop -> start. Pending sync operations in the
-# backup are re-sent; Azure de-duplicates them by operationId.
+# backup are re-sent; the Sync API de-duplicates them by operationId.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

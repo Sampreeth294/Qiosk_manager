@@ -1,5 +1,5 @@
 """
-The wire format shared by A1, the Azure Sync API, and (later) A2.
+The wire format shared by A1, A2 and the Sync API.
 
 Envelope (schema_version 1):
 {

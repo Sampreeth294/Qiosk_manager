@@ -1,5 +1,5 @@
 """
-HMAC-SHA256 device authentication shared by A1 and the Azure Sync API.
+HMAC-SHA256 device authentication shared by the devices and the Sync API.
 
 Request headers:
   X-Qiosk-Device     device id ("A1")

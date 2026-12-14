@@ -5,8 +5,15 @@
 #   Status: docker compose ps
 #
 # Published ports are bound to 127.0.0.1 by default (UI: A1_HTTP_BIND).
-# MongoDB is the only database; it runs as a single-node replica set. A1 connects
-# OUT to Azure over HTTPS; nothing here accepts connections from A2.
+# MongoDB is the only database; it runs as a single-node replica set.
+#
+# Private cloud: A1 also hosts the Sync API (the A1 <-> A2 relay that used to
+# run on Azure). The only entry point for other machines is "edge" (Nginx,
+# HTTPS with the private CA from scripts/make_certs.sh), bound to
+# A1_EDGE_BIND: 127.0.0.1, or A1's Tailscale IP so A2 can reach it.
+#   https://<bind>:8443  Qiosk UI          https://<bind>:8445  Sync API
+# Before the first start: ./scripts/make_certs.sh and .env.sync-api
+# (scripts/make_sync_api_env.sh).
 
 name: qiosk-a1
 
@@ -24,6 +31,8 @@ x-backend: &backend
   volumes:
     - ./backend/media:/app/media
     - ./backups:/backups
+    # CA of A1's edge certificate (SYNC_CA_FILE); public, read-only.
+    - ./certs/qiosk-ca.pem:/certs/qiosk-ca.pem:ro
   restart: unless-stopped
   logging: *logging
 
@@ -77,6 +86,7 @@ services:
     volumes:
       - ./backend/media:/app/media
       - ./backups:/backups
+      - ./certs/qiosk-ca.pem:/certs/qiosk-ca.pem:ro
       # Report the laptop's OS (Ubuntu), not the container's, for device A1.
       - /etc/os-release:/host/os-release:ro
     depends_on:
@@ -122,6 +132,56 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+    restart: unless-stopped
+    logging: *logging
+
+  # Sync API: the A1 <-> A2 relay (formerly Azure Container Apps + Cosmos DB
+  # + Blob Storage). Not published; reached only through "edge".
+  sync-api:
+    build: ./cloud/sync-api
+    image: qiosk-a1-sync-api:latest
+    # Runs as the laptop user so it can write the bind-mounted image folder.
+    user: "1000:1000"
+    env_file:
+      # SYNC_DEVICES and DEVICE_SECRET_<ID> (git-ignored, chmod 600).
+      - path: .env.sync-api
+        required: true
+    environment:
+      MONGO_URI: mongodb://mongo:27017/?directConnection=true
+      MONGO_DB_NAME: qiosk_cloud
+      MEDIA_BACKEND: local
+      MEDIA_LOCAL_DIR: /data/media
+    volumes:
+      - ./cloud-media:/data/media
+    depends_on:
+      mongo: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+    logging: *logging
+
+  # HTTPS entry point for other machines (A2 over Tailscale).
+  edge:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./cloud/edge/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs/edge.pem:/etc/nginx/certs/edge.pem:ro
+      - ./certs/edge.key:/etc/nginx/certs/edge.key:ro
+    depends_on:
+      sync-api: { condition: service_healthy }
+      frontend: { condition: service_healthy }
+    ports:
+      - "${A1_EDGE_BIND:-127.0.0.1}:${A1_EDGE_UI_PORT:-8443}:8443"
+      - "${A1_EDGE_BIND:-127.0.0.1}:${A1_EDGE_SYNC_PORT:-8445}:8445"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--no-check-certificate", "-O", "/dev/null", "https://127.0.0.1:8445/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     restart: unless-stopped
     logging: *logging
 

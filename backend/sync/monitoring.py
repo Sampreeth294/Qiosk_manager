@@ -197,9 +197,9 @@ def derive_states(db, internet, state, sync, worker, configured):
     if not internet["ok"]:
         states.append("INTERNET DISCONNECTED")
     if not configured:
-        states.append("AZURE NOT CONFIGURED")
+        states.append("CLOUD SYNC NOT CONFIGURED")
     elif state.azure_status != SyncState.AzureStatus.CONNECTED:
-        states.append("AZURE DISCONNECTED")
+        states.append("CLOUD SYNC DISCONNECTED")
     if not worker["alive"]:
         states.append("SYNC WORKER NOT RUNNING")
     if sync["failed"] or sync["conflict"]:
@@ -219,7 +219,7 @@ def full_status():
     sync = sync_summary() if db["connected"] else {}
     worker = worker_status(state)
     internet = internet_status()
-    configured = bool(conf.azure_sync_url() and conf.device_secret())
+    configured = bool(conf.sync_api_url() and conf.device_secret())
     return {
         "generated_at": _iso(timezone.now()),
         "server": {
@@ -237,7 +237,7 @@ def full_status():
             "internet_connected": internet["ok"],
             "internet_checked_at": internet["checked_at"],
             "azure_configured": configured,
-            "azure_endpoint_host": conf.azure_sync_url().split("/")[2] if configured else None,
+            "azure_endpoint_host": conf.sync_api_url().split("/")[2] if configured else None,
             "azure_status": state.azure_status if configured else SyncState.AzureStatus.NOT_CONFIGURED,
             "azure_checked_at": _iso(state.azure_checked_at),
             "last_azure_success_at": _iso(state.last_azure_success_at),

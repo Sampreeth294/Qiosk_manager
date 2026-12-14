@@ -1,11 +1,11 @@
 """
 End-to-end: A1's real sync worker against the REAL Sync API code
-(azure/sync-api), started as a separate uvicorn process on this laptop.
+(cloud/sync-api), started as a separate uvicorn process on this laptop.
 
 This proves A1 and the cloud service agree on the wire contract (signing,
 acks, cursors). It is still a local run, NOT Azure: the service uses a
 throw-away database qiosk_cloud_test_e2e_<random> on the local MongoDB,
-dropped afterwards. Skipped if azure/sync-api/.venv is missing.
+dropped afterwards. Skipped if cloud/sync-api/.venv is missing.
 """
 import hashlib
 import os
@@ -32,12 +32,12 @@ from sync.worker import SyncWorker
 from .test_sync import SECRET, SYNC_SETTINGS, BaseSyncTest, free_port
 
 S = SyncOperation.Status
-SERVICE_DIR = Path(__file__).resolve().parents[3] / "azure" / "sync-api"
+SERVICE_DIR = Path(__file__).resolve().parents[3] / "cloud" / "sync-api"
 SERVICE_PYTHON = SERVICE_DIR / ".venv" / "bin" / "python"
 A2_SECRET = "a2-e2e-secret-" + "q" * 30
 
 
-@skipUnless(SERVICE_PYTHON.exists(), "azure/sync-api/.venv not installed")
+@skipUnless(SERVICE_PYTHON.exists(), "cloud/sync-api/.venv not installed")
 @override_settings(**SYNC_SETTINGS)
 class CloudServiceEndToEndTests(BaseSyncTest):
     @classmethod

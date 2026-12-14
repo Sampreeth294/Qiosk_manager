@@ -259,7 +259,7 @@ const pageDescriptions: Record<string, string> = {
   Ratings: "Review customer ratings and feedback.",
   Reports: "Review restaurant performance reports.",
   Settings: "Manage your application preferences.",
-  "Server Monitor": "Local device health, Azure connectivity and synchronization status.",
+  "Server Monitor": "Local device health, cloud sync connectivity and synchronization status.",
 };
 
 function AdminLayout() {

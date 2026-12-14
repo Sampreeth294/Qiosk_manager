@@ -1,5 +1,5 @@
 """
-Menu images through Azure (never directly between devices).
+Menu images through the Sync API on A1 (never directly between devices).
 
 * Outbound events that reference a file carry "<field>_sha256" next to the
   file name (see events.model_payload).
@@ -125,7 +125,7 @@ def upload_one(transport, row):
 
 
 def upload_for_operations(transport, ops):
-    """Make sure images referenced by these outbound operations are in Azure."""
+    """Make sure images referenced by these outbound operations are in the Sync API."""
     for op in ops:
         for path, digest in referenced_media(op.payload):
             row, _ = MediaFile.objects.get_or_create(
@@ -187,7 +187,7 @@ def download_one(transport, row):
     except (Unavailable, AuthFailed):
         raise
     except NotFound as exc:
-        _retry_later(row, f"not in Azure yet: {exc}")
+        _retry_later(row, f"not in the Sync API yet: {exc}")
         return False
     except Exception as exc:  # Retryable, BadAcknowledgement (hash mismatch)
         _retry_later(row, exc)

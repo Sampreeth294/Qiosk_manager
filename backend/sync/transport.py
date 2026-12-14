@@ -1,12 +1,9 @@
 """
-Outbound-only HTTPS client for the Azure Sync API.
+HTTPS client for the Sync API, which runs on A1 (the private cloud host)
+behind the "edge" Nginx (TLS). Devices only ever pull and push through it;
+A2 reaches it over Tailscale and trusts A1's private CA (SYNC_CA_FILE).
 
-A1 never listens for Azure (or A2): it opens outbound HTTPS connections, so
-it needs no public IP and no port forwarding. Phase 2 can add an Azure Web
-PubSub (WSS) listener as a "wake-up" signal; this pull endpoint remains the
-durable path.
-
-API contract implemented by the Phase 2 Azure Sync API (and by mock_azure):
+API contract implemented by cloud/sync-api (and by mock_azure in tests):
   GET  /v1/health
   POST /v1/devices/{deviceId}/operations   {"deviceId", "operations": [envelope...]}
        -> 200 {"acks": [{"operationId","eventId","status","cloudSequence","reason"}]}
@@ -34,7 +31,7 @@ class TransportError(Exception):
 
 
 class NotConfigured(TransportError):
-    """AZURE_SYNC_API_URL / SYNC_DEVICE_SECRET missing."""
+    """SYNC_API_URL / SYNC_DEVICE_SECRET missing."""
 
 
 class Unavailable(TransportError):
@@ -42,11 +39,11 @@ class Unavailable(TransportError):
 
 
 class AuthFailed(TransportError):
-    """Azure rejected the device credentials (401/403)."""
+    """The Sync API rejected the device credentials (401/403)."""
 
 
 class Retryable(TransportError):
-    """Azure reachable but the call failed (429/5xx/unexpected 4xx)."""
+    """Sync API reachable but the call failed (429/5xx/unexpected 4xx)."""
 
     def __init__(self, message, http_status=None):
         super().__init__(message)
@@ -54,7 +51,7 @@ class Retryable(TransportError):
 
 
 class NotFound(TransportError):
-    """Azure answered with a correctly signed 404."""
+    """The Sync API answered with a correctly signed 404."""
 
 
 class BadAcknowledgement(TransportError):
@@ -63,7 +60,7 @@ class BadAcknowledgement(TransportError):
 
 class AzureSyncTransport:
     def __init__(self, base_url=None, device_id=None, secret=None, timeout=None):
-        self.base_url = (base_url if base_url is not None else conf.azure_sync_url()).rstrip("/")
+        self.base_url = (base_url if base_url is not None else conf.sync_api_url()).rstrip("/")
         self.device_id = device_id or conf.device_id()
         self.secret = secret if secret is not None else conf.device_secret()
         self.timeout = timeout or conf.http_timeout_seconds()
@@ -74,9 +71,9 @@ class AzureSyncTransport:
 
     def _check_config(self):
         if not self.configured:
-            raise NotConfigured("AZURE_SYNC_API_URL and SYNC_DEVICE_SECRET must be set")
+            raise NotConfigured("SYNC_API_URL and SYNC_DEVICE_SECRET must be set")
         if conf.require_https() and not self.base_url.startswith("https://"):
-            raise NotConfigured("AZURE_SYNC_API_URL must use https://")
+            raise NotConfigured("SYNC_API_URL must use https://")
 
     def _request(self, method, path, payload=None, *, raw_body=None, content_type="application/json",
                  raw_response=False):
@@ -97,7 +94,10 @@ class AzureSyncTransport:
             method=method,
             headers=headers,
         )
-        context = ssl.create_default_context()
+        try:
+            context = ssl.create_default_context(cafile=conf.ca_file() or None)
+        except (OSError, ssl.SSLError) as exc:
+            raise NotConfigured(f"SYNC_CA_FILE cannot be loaded: {exc}") from exc
         try:
             with urllib.request.urlopen(request, timeout=self.timeout, context=context) as resp:
                 status, raw, sig = resp.status, resp.read(), resp.headers.get("X-Qiosk-Signature")
@@ -106,12 +106,12 @@ class AzureSyncTransport:
             if status == 404 and raw_response and verify_response(
                 self.secret, status, headers["X-Qiosk-Nonce"], raw, exc.headers.get("X-Qiosk-Signature")
             ):
-                raise NotFound("Azure has no such object (signed 404)") from exc
+                raise NotFound("Sync API has no such object (signed 404)") from exc
             if status in (401, 403):
-                raise AuthFailed(f"Azure rejected device credentials (HTTP {status})") from exc
-            raise Retryable(f"Azure returned HTTP {status}: {raw[:200]!r}", http_status=status) from exc
+                raise AuthFailed(f"Sync API rejected device credentials (HTTP {status})") from exc
+            raise Retryable(f"Sync API returned HTTP {status}: {raw[:200]!r}", http_status=status) from exc
         except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, OSError) as exc:
-            raise Unavailable(f"Azure unreachable: {getattr(exc, 'reason', exc)}") from exc
+            raise Unavailable(f"Sync API unreachable: {getattr(exc, 'reason', exc)}") from exc
 
         if not verify_response(self.secret, status, headers["X-Qiosk-Nonce"], raw, sig):
             raise BadAcknowledgement("Response signature missing or invalid")
@@ -153,7 +153,7 @@ class AzureSyncTransport:
         return f"/v1/devices/{urllib.parse.quote(self.device_id)}/media/{sha256}"
 
     def put_media(self, sha256, data):
-        """Upload an image; returns "STORED" or "EXISTS" once Azure has it."""
+        """Upload an image; returns "STORED" or "EXISTS" once the Sync API has it."""
         if hashlib.sha256(data).hexdigest() != sha256:
             raise ValueError("image bytes do not match their SHA-256")
         result = self._request(

@@ -1,5 +1,5 @@
 """
-Durable operation store on Azure Cosmos DB for MongoDB.
+Durable operation store on MongoDB (A1's own MongoDB in the private cloud).
 
 Collections (database MONGO_DB_NAME):
   operations  one document per accepted operation, _id = operationId.
@@ -12,7 +12,7 @@ Collections (database MONGO_DB_NAME):
   nonces      used request nonces (replay protection), pruned after expiry
 
 Portability: no multi-document transactions and no partial indexes, so the
-same code runs on the Cosmos DB RU and vCore offerings. Envelopes are stored
+same code runs on any MongoDB 4.2+ (standalone or replica set). Envelopes are stored
 as canonical JSON text (payload keys may contain "." or "$"). Write concern
 is "majority": an acknowledgement is only sent after the write is durable.
 
@@ -57,7 +57,7 @@ class Store:
             # Client-side operation timeout; pymongo also sends it to the
             # server as maxTimeMS, so a timed-out write cannot commit later.
             timeoutMS=settings.mongo_timeout_ms,
-            appname="qiosk-azure-sync-api",
+            appname="qiosk-sync-api",
             tz_aware=True,
         )
         db = self.client.get_database(settings.mongo_db_name, write_concern=WriteConcern("majority"))

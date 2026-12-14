@@ -252,7 +252,7 @@ LOGGING = {
     },
 }
 
-# Device role and Azure synchronization (SERVER = A1, CLIENT = A2).
+# Device role and cloud synchronization via the Sync API on A1 (SERVER = A1, CLIENT = A2).
 QIOSK_DEVICE_ROLE = (os.getenv("QIOSK_DEVICE_ROLE", "SERVER") or "SERVER").strip().upper()
 if QIOSK_DEVICE_ROLE not in {"SERVER", "CLIENT"}:
     raise ImproperlyConfigured(

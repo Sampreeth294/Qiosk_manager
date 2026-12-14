@@ -81,7 +81,7 @@ const formatPrice = (price: number) =>
 const PLACEHOLDER_IMAGE = "/images/menu-placeholder.svg";
 
 function resolveItemImage(name: string, apiUrl: string | null, isClientDevice = false): string {
-  // A2 only shows pictures that reached it through Azure (served by its own
+  // A2 only shows pictures that reached it through the Sync API on A1 (served by its own
   // backend); anything else is a placeholder.
   if (apiUrl) return apiUrl;
   if (isClientDevice) return PLACEHOLDER_IMAGE;
