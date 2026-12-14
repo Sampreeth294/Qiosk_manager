@@ -18,6 +18,11 @@ if [ "$CONFIRM" != "--yes-replace-current-data" ]; then
   echo "Refusing: this replaces the current database. Re-run with --yes-replace-current-data"; exit 1
 fi
 case "$FILE" in
+  backups/mongo/qiosk_cloud-mongo-*)
+    echo "This is a Sync API (qiosk_cloud) backup; this script restores the qiosk database only."
+    echo "Restore it with: docker compose stop sync-api && docker compose exec -T mongo-backup sh -c \\"
+    echo "  'mongorestore --uri \"\$MONGO_URI\" --archive=/backups/mongo/$(basename "$FILE") --gzip --drop --nsInclude=qiosk_cloud.*'"
+    exit 1 ;;
   backups/mongo/*.archive.gz) IN_CONTAINER="/backups/mongo/$(basename "$FILE")" ;;
   *) echo "Backup must be a backups/mongo/*.archive.gz file"; exit 1 ;;
 esac
