@@ -70,7 +70,7 @@ if not kiosks:
     print("   no kiosks registered")
 for k in kiosks:
     print("   {:<12} {:<8} ip={:<16} last_seen={}".format(
-        str(k.get("kiosk_id") or k.get("_id") or k.get("name")), str(k.get("status", "-")),
+        str(k.get("name") or k.get("id")), "online" if k.get("online") else "offline",
         str(k.get("ip", "-")), k.get("last_seen", "-")))
 PY
 else
