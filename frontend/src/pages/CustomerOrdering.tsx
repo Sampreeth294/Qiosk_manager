@@ -78,6 +78,43 @@ type UpiPayment = {
   expires_at: string | null;
 };
 
+type PhonePeCheckout = {
+  transact: (options: {
+    tokenUrl: string;
+    type?: "IFRAME";
+    callback?: (response: "USER_CANCEL" | "CONCLUDED") => void;
+  }) => void;
+  closePage?: () => void;
+};
+
+const PHONEPE_CHECKOUT_SCRIPT = "https://mercury.phonepe.com/web/bundle/checkout.js";
+let phonePeScript: Promise<PhonePeCheckout> | null = null;
+
+// Loads PhonePe's official checkout script once; it shows PhonePe's PayPage
+// (with a real UPI QR on large screens) inside the kiosk.
+function loadPhonePeCheckout(): Promise<PhonePeCheckout> {
+  const existing = (window as unknown as { PhonePeCheckout?: PhonePeCheckout }).PhonePeCheckout;
+  if (existing) return Promise.resolve(existing);
+  if (!phonePeScript) {
+    phonePeScript = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = PHONEPE_CHECKOUT_SCRIPT;
+      script.async = true;
+      script.onload = () => {
+        const checkout = (window as unknown as { PhonePeCheckout?: PhonePeCheckout }).PhonePeCheckout;
+        if (checkout) resolve(checkout);
+        else reject(new Error("PhonePe checkout did not load."));
+      };
+      script.onerror = () => {
+        phonePeScript = null;
+        reject(new Error("PhonePe checkout could not be loaded. Check the internet connection."));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return phonePeScript;
+}
+
 type CartItem = {
   item: MenuItem;
   quantity: number;
@@ -164,6 +201,7 @@ export default function CustomerOrdering() {
   const [upiPayment, setUpiPayment] = useState<UpiPayment | null>(null);
   const [paymentError, setPaymentError] = useState("");
   const [startingPayment, setStartingPayment] = useState(false);
+  const [phonePeOpen, setPhonePeOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isClientDevice, setIsClientDevice] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
@@ -381,6 +419,27 @@ export default function CustomerOrdering() {
     );
   }, []);
 
+  const openPhonePe = useCallback(async (tokenUrl: string) => {
+    try {
+      const checkout = await loadPhonePeCheckout();
+      setPhonePeOpen(true);
+      checkout.transact({
+        tokenUrl,
+        type: "IFRAME",
+        callback: (response) => {
+          setPhonePeOpen(false);
+          if (response === "USER_CANCEL") {
+            setPaymentError("Payment window closed. Tap “Open PhonePe payment” to try again, or pay at the counter.");
+          }
+          // CONCLUDED: the 3-second status check confirms the order.
+        },
+      });
+    } catch (error) {
+      setPhonePeOpen(false);
+      setPaymentError(error instanceof Error ? error.message : "PhonePe checkout could not be opened.");
+    }
+  }, []);
+
   const startUpiPayment = useCallback(async (order: CreatedOrder) => {
     setStartingPayment(true);
     setPaymentError("");
@@ -394,6 +453,9 @@ export default function CustomerOrdering() {
         return;
       }
       setUpiPayment(payment);
+      if (payment.provider === "PHONEPE" && payment.payment_url) {
+        void openPhonePe(payment.payment_url);
+      }
     } catch (error) {
       setUpiPayment(null);
       setPaymentError(
@@ -402,7 +464,7 @@ export default function CustomerOrdering() {
     } finally {
       setStartingPayment(false);
     }
-  }, [finishPayment]);
+  }, [finishPayment, openPhonePe]);
 
   // Ask the backend (which asks Razorpay) every 3 seconds whether the QR was paid.
   useEffect(() => {
@@ -416,6 +478,9 @@ export default function CustomerOrdering() {
         });
         if (cancelled) return;
         if (latest.payment_status === "PAID") {
+          const checkout = (window as unknown as { PhonePeCheckout?: PhonePeCheckout }).PhonePeCheckout;
+          checkout?.closePage?.();
+          setPhonePeOpen(false);
           finishPayment(paymentOrder, latest);
         } else if (latest.session_status !== "CREATED") {
           setUpiPayment(latest);
@@ -1115,7 +1180,36 @@ export default function CustomerOrdering() {
               <p className="my-10 text-lg font-bold text-slate-600">Creating secure payment QR…</p>
             )}
 
-            {!startingPayment && upiPayment?.qr_svg && upiPayment.session_status === "CREATED" && (
+            {!startingPayment && upiPayment?.provider === "PHONEPE" && upiPayment.session_status === "CREATED" && (
+              <div className="my-5 space-y-3">
+                <p className="flex items-center justify-center gap-2 text-base font-bold text-emerald-800">
+                  <span className="inline-block h-3 w-3 animate-pulse rounded-full bg-emerald-500" />
+                  {phonePeOpen ? "Complete the payment in the PhonePe window…" : "Waiting for payment…"}
+                </p>
+                <p className="text-xs text-slate-500">
+                  The PhonePe payment window shows a UPI QR – scan it with GPay, PhonePe, Paytm or BHIM.
+                  Your order is confirmed automatically.
+                </p>
+                {!phonePeOpen && upiPayment.payment_url && (
+                  <button
+                    type="button"
+                    onClick={() => void openPhonePe(upiPayment.payment_url ?? "")}
+                    className="w-full rounded-2xl bg-violet-700 py-3 text-base font-extrabold text-white shadow-sm transition hover:bg-violet-600"
+                  >
+                    📲 Open PhonePe payment
+                  </button>
+                )}
+                {upiPayment.mode === "test" && (
+                  <p className="rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-900">
+                    TEST MODE (PhonePe sandbox) – no real money. Scan the QR in the PhonePe window with the normal
+                    PhonePe app, open the link it shows and choose <b>Success</b>; or pay by card 4208 5851 9011 6667,
+                    06/27, CVV 508, OTP 123456.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {!startingPayment && upiPayment?.provider !== "PHONEPE" && upiPayment?.qr_svg && upiPayment.session_status === "CREATED" && (
               <>
                 <img
                   src={upiPayment.qr_svg}
