@@ -116,7 +116,7 @@ function Orders() {
   useEffect(() => {
     if (!restaurantId) return;
     let active = true;
-    void apiRequest<ApiOrder[]>(`/orders/?restaurant_id=${restaurantId}`)
+    const load = () => apiRequest<ApiOrder[]>(`/orders/?restaurant_id=${restaurantId}`)
       .then((data) => {
         if (!active) return;
         const mapped = data.map(mapOrder);
@@ -131,8 +131,12 @@ function Orders() {
           setLoadedRestaurantId(restaurantId);
         }
       });
+    void load();
+    // Refresh so payments confirmed automatically (bank SMS / gateway) show up.
+    const timer = setInterval(() => void load(), 5000);
     return () => {
       active = false;
+      clearInterval(timer);
     };
   }, [restaurantId]);
 
