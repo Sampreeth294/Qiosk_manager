@@ -277,6 +277,22 @@ class PhonePeGatewayPaymentTests(GatewayPaymentTestsMixin, APITestCase):
             response = self._start(order["order_number"])
         self.assertEqual(response.status_code, 503)
 
+    def test_kiosk_offers_only_upi_qr_and_card_by_default(self):
+        order = self._order()
+        self._start(order["order_number"])
+        modes = self.fake.created[0]["paymentFlow"]["paymentModeConfig"]["enabledPaymentModes"]
+        self.assertEqual(
+            modes,
+            [{"type": "UPI_QR"}, {"type": "CARD", "cardTypes": ["DEBIT_CARD", "CREDIT_CARD"]}],
+        )
+
+    def test_payment_modes_setting_filters_unknown_values(self):
+        with mock.patch.dict(os.environ, {"PHONEPE_PAYMENT_MODES": "net_banking, bogus, UPI_QR"}):
+            self.assertEqual(
+                payments._phonepe_payment_modes(),
+                [{"type": "NET_BANKING"}, {"type": "UPI_QR"}],
+            )
+
     def test_production_env_is_live_mode(self):
         with mock.patch.dict(os.environ, {"PHONEPE_ENV": "production"}):
             self.assertEqual(payments.mode(), "live")

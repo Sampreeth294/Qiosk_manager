@@ -19,6 +19,9 @@ PhonePe Payment Gateway (Standard Checkout v2)
   PHONEPE_CLIENT_ID, PHONEPE_CLIENT_SECRET, PHONEPE_CLIENT_VERSION (default 1)
   PHONEPE_ENV = sandbox (test, default) | production (real money)
   PHONEPE_REDIRECT_URL  page shown on the phone after paying (optional)
+  PHONEPE_PAYMENT_MODES payment options in the PhonePe window, default
+                        UPI_QR,CARD (a kiosk has no UPI apps, so UPI_INTENT
+                        makes no sense; NET_BANKING and UPI_INTENT can be added)
 
 Razorpay (Payment Links)
   RAZORPAY_KEY_ID (rzp_test_... / rzp_live_...), RAZORPAY_KEY_SECRET
@@ -221,6 +224,7 @@ def _phonepe_create(amount_paise, reference, expire_seconds, notes):
             "type": "PG_CHECKOUT",
             "message": str(notes.get("description", ""))[:100],
             "merchantUrls": {"redirectUrl": redirect_url},
+            "paymentModeConfig": {"enabledPaymentModes": _phonepe_payment_modes()},
         },
         "metaInfo": {
             "udf1": str(notes.get("order_number", ""))[:256],
@@ -230,6 +234,22 @@ def _phonepe_create(amount_paise, reference, expire_seconds, notes):
     if not data.get("redirectUrl"):
         raise GatewayError("PhonePe returned no payment page URL.")
     return {"reference": reference, "payment_url": data["redirectUrl"]}
+
+
+_PHONEPE_MODES = {"UPI_QR", "UPI_INTENT", "UPI_COLLECT", "CARD", "NET_BANKING"}
+
+
+def _phonepe_payment_modes():
+    wanted = [m.strip().upper() for m in _env("PHONEPE_PAYMENT_MODES", "UPI_QR,CARD").split(",")]
+    modes = []
+    for mode_name in wanted:
+        if mode_name not in _PHONEPE_MODES or any(m["type"] == mode_name for m in modes):
+            continue
+        entry = {"type": mode_name}
+        if mode_name == "CARD":
+            entry["cardTypes"] = ["DEBIT_CARD", "CREDIT_CARD"]
+        modes.append(entry)
+    return modes or [{"type": "UPI_QR"}]
 
 
 def _phonepe_check(reference):
