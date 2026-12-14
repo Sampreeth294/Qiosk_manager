@@ -2075,6 +2075,94 @@ class AccountSetupAndManagementApiTests(APITestCase):
         self.assertEqual(self.client.get("/api/auth/me/").status_code, 200)
 
 
+@override_settings(
+    MAILERS={"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}},
+    FRONTEND_BASE_URL="https://cloud.example:8443",
+    PASSWORD_RESET_TIMEOUT=3600,
+)
+class PasswordResetByEmailApiTests(APITestCase):
+    OLD_PASSWORD = "Old-pass-for-reset-2026!"
+    NEW_PASSWORD = "N3w-reset-password-2026!"
+
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(
+            username="reset-owner",
+            email="owner@example.com",
+            password=self.OLD_PASSWORD,
+        )
+
+    def _request(self, email):
+        return self.client.post(
+            "/api/auth/password/reset/",
+            {"email": email},
+            format="json",
+        )
+
+    def _link_params(self):
+        match = re.search(r"/admin/password-reset/confirm\?uid=([^&\s]+)&token=([^\s]+)", mail.outbox[0].body)
+        self.assertIsNotNone(match)
+        return match.group(1), match.group(2)
+
+    def test_registered_email_receives_reset_link_to_cloud_url(self):
+        response = self._request("OWNER@example.com")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["owner@example.com"])
+        self.assertIn("https://cloud.example:8443/admin/password-reset/confirm?", mail.outbox[0].body)
+
+    def test_unregistered_email_gets_same_reply_but_no_email(self):
+        registered = self._request("owner@example.com")
+        unknown = self._request("stranger@example.com")
+        self.assertEqual(unknown.status_code, 200)
+        self.assertEqual(unknown.json(), registered.json())
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_inactive_account_gets_no_email(self):
+        self.user.is_active = False
+        self.user.save(update_fields=["is_active"])
+        response = self._request("owner@example.com")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_link_resets_password_once(self):
+        self._request("owner@example.com")
+        uid, token = self._link_params()
+        payload = {
+            "uid": uid,
+            "token": token,
+            "password": self.NEW_PASSWORD,
+            "password_confirm": self.NEW_PASSWORD,
+        }
+        response = self.client.post("/api/auth/password/reset/confirm/", payload, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(self.NEW_PASSWORD))
+
+        reused = self.client.post("/api/auth/password/reset/confirm/", payload, format="json")
+        self.assertEqual(reused.status_code, 400)
+
+    def test_bad_token_is_rejected(self):
+        self._request("owner@example.com")
+        uid, _ = self._link_params()
+        response = self.client.post(
+            "/api/auth/password/reset/confirm/",
+            {"uid": uid, "token": "bad-token", "password": self.NEW_PASSWORD, "password_confirm": self.NEW_PASSWORD},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(self.OLD_PASSWORD))
+
+    @override_settings(MAILERS={"default": {"BACKEND": "django.core.mail.backends.smtp.EmailBackend"}})
+    def test_missing_mail_server_does_not_crash_or_reveal_account(self):
+        with self.assertLogs("core.account_views", level="ERROR"):
+            registered = self._request("owner@example.com")
+        unknown = self._request("stranger@example.com")
+        self.assertEqual(registered.status_code, 200)
+        self.assertEqual(registered.json(), unknown.json())
+
+
 class GuestFoodRatingApiTests(APITestCase):
     def setUp(self):
         cache.clear()

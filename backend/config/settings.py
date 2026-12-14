@@ -212,16 +212,24 @@ STATIC_URL = 'static/'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': os.getenv(
-            "EMAIL_BACKEND",
-            "django.core.mail.backends.console.EmailBackend"
-            if DEBUG
-            else "django.core.mail.backends.smtp.EmailBackend",
-        ),
-    },
-}
+_EMAIL_BACKEND = os.getenv(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.console.EmailBackend"
+    if DEBUG
+    else "django.core.mail.backends.smtp.EmailBackend",
+)
+MAILERS = {"default": {"BACKEND": _EMAIL_BACKEND}}
+if _EMAIL_BACKEND.endswith("smtp.EmailBackend") and os.getenv("EMAIL_HOST"):
+    # SMTP relay, e.g. Gmail: EMAIL_HOST=smtp.gmail.com, EMAIL_PORT=587,
+    # EMAIL_USE_TLS=true, EMAIL_HOST_USER=<gmail>, EMAIL_HOST_PASSWORD=<app password>.
+    MAILERS["default"]["OPTIONS"] = {
+        "host": os.getenv("EMAIL_HOST"),
+        "port": int(os.getenv("EMAIL_PORT", "587")),
+        "username": os.getenv("EMAIL_HOST_USER", ""),
+        "password": os.getenv("EMAIL_HOST_PASSWORD", ""),
+        "use_tls": os.getenv("EMAIL_USE_TLS", "true").lower() in {"1", "true", "yes", "on"},
+        "timeout": int(os.getenv("EMAIL_TIMEOUT", "15")),
+    }
 
 
 MEDIA_URL = "/media/"

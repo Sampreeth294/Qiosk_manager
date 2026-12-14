@@ -16,7 +16,7 @@ from django.contrib.auth import (
 from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.core.mail import send_mail
+from django.core.mail import InvalidMailer, send_mail
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.db.models import Q
@@ -230,7 +230,7 @@ def password_reset_request_view(request):
                 [user.email],
                 fail_silently=False,
             )
-        except (OSError, smtplib.SMTPException):
+        except (OSError, smtplib.SMTPException, InvalidMailer):
             logger.exception("Password reset email delivery failed.")
     return Response(RESET_RESPONSE)
 
@@ -425,7 +425,7 @@ def restaurant_users_view(request):
                 [user.email],
                 fail_silently=False,
             )
-    except (IntegrityError, OSError, smtplib.SMTPException):
+    except (IntegrityError, OSError, smtplib.SMTPException, InvalidMailer):
         logger.exception("Unable to create or deliver restaurant invitation.")
         return Response(
             {"detail": "The invitation could not be sent. Check the configured email service and try again."},
